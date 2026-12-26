@@ -364,9 +364,10 @@ def worker(action, payload):
 
 
 class Checker:
-    def __init__(self, stage='plan', install_deps=False):
+    def __init__(self, stage='plan', install_deps=False, unattended=False):
         self.stage=stage
         self.install_deps=install_deps
+        self.unattended=unattended
         self.results=[]
         self.pending=set()
         self.account=False
@@ -844,6 +845,7 @@ class Checker:
         args=['sudo']
         if overrides:args+=['env',*(key+'='+value for key,value in sorted(overrides.items()))]
         args+=['./install.sh']
+        if self.unattended:args+=['--unattended']
         if can_install and (self.install_deps or self.missing_packages or self.conditional_packages):args+=['--install-deps']
         command=shlex.join(args)
         print('Suggested preflight command (check this proposed plan first):\n  '+command+' --preflight')
@@ -866,6 +868,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--stage',choices=('plan','installed'),default='plan')
     parser.add_argument('--install-deps',action='store_true')
+    parser.add_argument('--unattended',action='store_true')
     parser.add_argument('--worker',choices=('storage','access','binaries','tuner','encode','encode-software','nextgen'),help=argparse.SUPPRESS)
     args=parser.parse_args()
     if args.worker:
@@ -876,7 +879,7 @@ def main():
             result={'error':str(error) if isinstance(error,ValueError) else type(error).__name__+' during service-user check'}
         print(json.dumps(result))
         return 0
-    return Checker(args.stage,args.install_deps).run()
+    return Checker(args.stage,args.install_deps,args.unattended).run()
 
 
 if __name__=='__main__':

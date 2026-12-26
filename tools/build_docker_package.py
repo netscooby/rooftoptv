@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PREFIX = 'rooftoptv-docker-dev'
 DOCKER = ['Dockerfile', '.dockerignore', 'compose.yaml', 'runtime.py', 'setup.py', 'setup.sh', 'rootless_check.py', 'README.md', 'MAINTENANCE.md']
 SOURCE_NAME = 'rooftoptv-source-0.2.1-beta.tar.gz'
+RELEASE_NAME = SOURCE_NAME.replace('rooftoptv-source-', 'rooftoptv-docker-', 1)
 
 
 def payload_names():
@@ -69,7 +70,7 @@ def package_classification(metadata):
     raise ValueError('Invalid Docker package classification')
 
 
-def verify(path, *, require_release=False):
+def verify(path, *, require_release=False, source_path=None):
     with tarfile.open(path) as archive:
         files = {}
         for member in archive:
@@ -89,19 +90,24 @@ def verify(path, *, require_release=False):
     if manifest['files'] != {n:sha(d) for n,d in sorted(files.items())}:
         raise ValueError('Docker package manifest mismatch')
     expected = set(DOCKER) | {'payload/'+name for name in payload_names()}
-    expected.add('payload/web/'+SOURCE_NAME)
+    expected.update({'payload/web/'+SOURCE_NAME, 'SOURCE_SNAPSHOT.json'})
     if set(files) != expected:
         raise ValueError('Docker package allowlist mismatch')
+    source_data = files['payload/web/'+SOURCE_NAME]
+    if source_path is not None and source_data != source_path.read_bytes():
+        raise ValueError('Docker embedded source differs from supplied canonical archive')
     source = {}
     with tarfile.open(fileobj=io.BytesIO(files['payload/web/'+SOURCE_NAME])) as archive:
         for member in archive:
-            if not member.isfile() or not member.name.startswith('rooftoptv-source-docker-dev/') or '..' in member.name.split('/'):
+            if not member.isfile() or not member.name.startswith(SOURCE_NAME[:-7]+'/') or '..' in member.name.split('/'):
                 raise ValueError('Unexpected corresponding-source member')
-            name = member.name[len('rooftoptv-source-docker-dev/'):]
+            name = member.name[len(SOURCE_NAME[:-7]+'/'):]
             if name in source:
                 raise ValueError('Duplicate corresponding-source member')
             source[name] = archive.extractfile(member).read()
-    snapshot = json.loads(source.pop('SOURCE_SNAPSHOT.json'))
+    snapshot = json.loads(files['SOURCE_SNAPSHOT.json'])
+    if snapshot.get('source_name') != SOURCE_NAME or snapshot.get('source_sha256') != sha(source_data):
+        raise ValueError('Canonical source identity mismatch')
     if snapshot.get('commit') != commit:
         raise ValueError('Docker package/source commit mismatch')
     if package_classification(snapshot) != classification:
@@ -111,7 +117,7 @@ def verify(path, *, require_release=False):
     for name, data in files.items():
         original = name[len('payload/'):] if name.startswith('payload/') else 'docker/'+name
         expected = docker_file(source, name) if name in DOCKER else source.get(original)
-        if name != 'payload/web/'+SOURCE_NAME and expected != data:
+        if name not in ('payload/web/'+SOURCE_NAME, 'SOURCE_SNAPSHOT.json') and expected != data:
             raise ValueError('Runtime files differ from corresponding source')
     links = documentation_links(files)
     print('VERIFIED Docker %s package:' % classification,len(files),'files and matching source')
@@ -166,21 +172,33 @@ def validate_release_tag(tag, commit, source):
         raise ValueError('A Docker release requires a clean checkout')
 
 
-def build(output, *, release_tag=None):
+def build(output, *, source_path, release_tag=None):
     commit, source, modes = committed_source()
     if release_tag is not None:
         validate_release_tag(release_tag, commit, source)
+        if output.name != RELEASE_NAME:
+            raise ValueError('Docker release filename must be '+RELEASE_NAME)
     metadata = {'development': release_tag is None, 'release': release_tag is not None, 'commit': commit}
-    source['SOURCE_SNAPSHOT.json'] = json.dumps({**metadata,
-        'files':{n:sha(d) for n,d in sorted(source.items())}},indent=2,sort_keys=True).encode()+b'\n'
-    modes['SOURCE_SNAPSHOT.json'] = 0o644
+    if source_path.name != SOURCE_NAME:
+        raise ValueError('Canonical source filename must match the Settings source link')
+    source_data = source_path.read_bytes()
+    # Validate supplied source against HEAD, including directory, bytes and modes.
+    with tarfile.open(fileobj=io.BytesIO(source_data)) as archive:
+        members = archive.getmembers()
+        expected = {SOURCE_NAME[:-7]+'/'+name: (data, modes[name]) for name, data in source.items()}
+        if len(members) != len(expected) or {m.name for m in members} != set(expected):
+            raise ValueError('Canonical source must contain the complete committed tree')
+        for member in members:
+            data, mode = expected[member.name]
+            if not member.isfile() or archive.extractfile(member).read() != data or member.mode != mode:
+                raise ValueError('Canonical source differs from committed bytes or modes')
     files = {name:docker_file(source, name) for name in DOCKER}
     for name in payload_names():
         files['payload/'+name] = source[name]
-    # Keep the source tar readable within its gzip wrapper as well. Privacy
-    # inspection still scans all raw streams and nested contents; stored gzip
-    # avoids incidental compressed-byte matches without excluding any member.
-    files['payload/web/'+SOURCE_NAME] = archive_bytes(source, 'rooftoptv-source-docker-dev', compresslevel=0, modes=modes)
+    files['payload/web/'+SOURCE_NAME] = source_data
+    files['SOURCE_SNAPSHOT.json'] = json.dumps({**metadata,
+        'source_name': SOURCE_NAME, 'source_sha256': sha(source_data),
+        'files': {n:sha(d) for n,d in sorted(source.items())}},indent=2,sort_keys=True).encode()+b'\n'
     files['MANIFEST.json'] = json.dumps({**metadata,
         'files':{n:sha(d) for n,d in sorted(files.items())}},indent=2,sort_keys=True).encode()+b'\n'
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -188,7 +206,7 @@ def build(output, *, release_tag=None):
     with tempfile.TemporaryDirectory(prefix='.rooftoptv-build-', dir=output.parent) as temporary:
         staged = Path(temporary)/output.name
         staged.write_bytes(archive_bytes(files, PREFIX, compresslevel=0))
-        verify(staged, require_release=release_tag is not None)
+        verify(staged, require_release=release_tag is not None, source_path=source_path)
         privacy_check(staged)
         checksum = staged.with_name(staged.name+'.sha256')
         checksum.write_bytes((sha(staged.read_bytes())+'  '+output.name+'\n').encode('ascii'))
@@ -202,14 +220,17 @@ if __name__ == '__main__':
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument('--output', type=Path)
     action.add_argument('--verify', type=Path)
+    parser.add_argument('--source', type=Path, help='Canonical source archive to embed unchanged or compare during verification')
     parser.add_argument('--release-tag', help='Build a release from the matching annotated version tag')
     parser.add_argument('--require-release', action='store_true', help='Reject development packages during verification')
     args = parser.parse_args()
     if args.verify:
         if args.release_tag is not None:
             parser.error('--release-tag requires --output')
-        verify(args.verify, require_release=args.require_release)
+        verify(args.verify, require_release=args.require_release, source_path=args.source)
     else:
         if args.require_release:
             parser.error('--require-release requires --verify')
-        build(args.output, release_tag=args.release_tag)
+        if args.source is None:
+            parser.error('--source is required with --output')
+        build(args.output, source_path=args.source, release_tag=args.release_tag)

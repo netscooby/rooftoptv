@@ -62,6 +62,7 @@ command -v python3 >/dev/null || fail 'Python 3.9+ is required to inspect the in
 python3 -B -c 'import sys,ssl,http.server,xml.etree.ElementTree; assert sys.version_info >= (3,9), "Python 3.9+ required"' || fail 'Python 3.9+ with SSL/HTTP/XML is required for preflight; no changes made.'
 preflight_args=()
 [ "$INSTALL_MISSING" = 0 ] || preflight_args+=(--install-deps)
+[ "$UNATTENDED" = 0 ] || preflight_args+=(--unattended)
 if [ "$PREFLIGHT_ONLY" = 1 ]; then
   python3 -B server/preflight.py --stage plan "${preflight_args[@]}"
   exit $?
@@ -69,6 +70,10 @@ fi
 [ "$(id -u)" = 0 ] || fail 'Run as root (sudo ./install.sh).'
 
 # Check all runtime dependencies before changing the deployment. No GPU packages.
+nginx_preexisting=0
+if command -v nginx >/dev/null || { command -v dpkg-query >/dev/null && [ "$(dpkg-query -W -f='${Status}' nginx 2>/dev/null)" = "install ok installed" ]; }; then
+  nginx_preexisting=1
+fi
 missing=()
 for pair in python3:python3 nginx:nginx ffmpeg:ffmpeg ffprobe:ffmpeg comskip:comskip runuser:util-linux mountpoint:util-linux findmnt:util-linux nsenter:util-linux ss:iproute2 sudo:sudo visudo:sudo setfacl:acl getfacl:acl \
             systemctl:systemd getent:libc-bin useradd:passwd groupadd:passwd usermod:passwd \
@@ -89,6 +94,7 @@ if [ "${#missing[@]}" -gt 0 ]; then
 fi
 preflight_args=()
 [ "$INSTALL_MISSING" = 0 ] || preflight_args+=(--install-deps)
+[ "$UNATTENDED" = 0 ] || preflight_args+=(--unattended)
 # Stage 1 must finish before apt, account/group creation or directory writes.
 python3 -B server/preflight.py --stage plan "${preflight_args[@]}" || fail 'Preflight blockers; deployment unchanged.'
 if [ "${#missing[@]}" -gt 0 ]; then
@@ -99,6 +105,10 @@ if [ "${#missing[@]}" -gt 0 ]; then
   command -v apt-get >/dev/null || fail 'apt-get unavailable; install dependencies manually.'
   apt-get update
   apt-get install -y "${missing[@]}"
+  # Only remove the welcome site supplied by this dependency installation.
+  if [ "$nginx_preexisting" = 0 ] && [[ " ${missing[*]} " = *" nginx "* ]]; then
+    rm -f -- /etc/nginx/sites-enabled/default
+  fi
 fi
 for cmd in python3 nginx ffmpeg ffprobe comskip runuser mountpoint findmnt nsenter ss sudo visudo setfacl getfacl systemctl getent useradd groupadd usermod install timeout mktemp cp ln id dirname tr stat rm touch chmod; do
   command -v "$cmd" >/dev/null || fail "Required command still missing: $cmd"

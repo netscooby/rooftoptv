@@ -482,6 +482,22 @@ class SummaryTests(unittest.TestCase):
         self.assertFalse(encode.call_args.args[0]['hw_decode'])
         self.assertTrue(self.c.settings['use_vaapi']);self.assertTrue(self.c.settings['hw_decode'])
 
+    def test_unattended_and_interactive_recommendations(self):
+        for unattended in (False, True):
+            for install_deps in (False, True):
+                with self.subTest(unattended=unattended, install_deps=install_deps):
+                    self.output.seek(0); self.output.truncate()
+                    self.c.unattended=unattended
+                    self.c.install_deps=install_deps
+                    text=self.summary()
+                    commands=[p.shlex.split(line.strip()) for line in text.splitlines() if line.startswith('  sudo')]
+                    self.assertEqual(len(commands),2)
+                    for args in commands:
+                        self.assertEqual('--unattended' in args,unattended)
+                        self.assertEqual('--install-deps' in args,install_deps)
+                    self.assertIn('--preflight',commands[0])
+                    self.assertNotIn('--preflight',commands[1])
+
     def test_selected_dependency_install_option_is_preserved(self):
         self.c.install_deps=True
         text=self.summary()

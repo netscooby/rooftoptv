@@ -56,9 +56,13 @@ class InstallerTests(unittest.TestCase):
         helper = self.remap(helper).replace('runtime.local_hosts()', "{'localhost', '127.0.0.1'}")
         (self.project / 'server/install-support.py').write_text(helper)
         rules = self.project / 'server/storage_rules.py'
-        rules.write_text(self.remap(rules.read_text()).replace(
+        rules_source = self.remap(rules.read_text()).replace(
             'info.st_uid != 0 or parent.st_uid != 0',
-            'info.st_uid != os.getuid() or parent.st_uid != os.getuid()'))
+            'info.st_uid != os.getuid() or parent.st_uid != os.getuid()')
+        if os.name == 'nt':
+            # Remapped fixture roots use drive letters, not POSIX absolute paths.
+            rules_source = rules_source.replace('PurePosixPath(value).is_absolute()', 'os.path.isabs(value)')
+        rules.write_text(rules_source)
         (self.project / "server/rooftoptv.nginx.conf").write_text(template)
         self.script = self.project / "install.sh"
         self.script.write_text(source)
@@ -66,6 +70,8 @@ class InstallerTests(unittest.TestCase):
         # commands. The real checker has its own host/namespace/limit fixtures.
         (self.project / 'server/preflight.py').write_text('''import os,sys
 phase=sys.argv[sys.argv.index('--stage')+1]
+if phase=='plan' and os.environ.get('EXPECT_UNATTENDED')=='1':
+    assert '--unattended' in sys.argv
 with open(os.environ['TEST_LOG'],'a') as log: log.write('preflight '+phase+'\\n')
 print('PASS [fixture preflight] '+phase+'; GPU unavailable (simulated)')
 sys.exit(1 if os.environ.get('FAIL_PREFLIGHT')==phase else 0)
@@ -109,6 +115,7 @@ ffprobe() { return 0; }
 comskip() { return 0; }
 nsenter() { return 0; }
 ss() { return 0; }
+dpkg-query() { [ "${NGINX_INSTALLED:-0}" = 1 ] && echo 'install ok installed'; }
 apt-get() { echo "apt-get $*" >> "$TEST_LOG"; unset MISSING_COMMANDS; }
 id() { if [ "${1:-}" = -u ]; then if [ "$#" = 1 ]; then echo 0; else python3 -c 'import os; print(getattr(os,"getuid",lambda:987)())'; fi; elif [ "${NEW_ACCOUNT:-0}" = 1 ]; then return 1; fi; return 0; }
 getent() { [ "${NEW_ACCOUNT:-0}" != 1 ] || [ "${2:-}" != rooftoptv ]; }
@@ -173,7 +180,7 @@ visudo() { return 0; }
 setfacl() { return 0; }
 getfacl() { return 0; }
 hostname() { echo 127.0.0.1; }
-export -f python3 mktemp mountpoint findmnt ffprobe comskip nsenter ss apt-get id getent groupadd usermod ffmpeg command useradd runuser chown chmod ln install nginx systemctl hostname sudo visudo setfacl getfacl
+export -f dpkg-query python3 mktemp mountpoint findmnt ffprobe comskip nsenter ss apt-get id getent groupadd usermod ffmpeg command useradd runuser chown chmod ln install nginx systemctl hostname sudo visudo setfacl getfacl
 source "$TEST_INSTALLER" ${TEST_ARGS:-}
 ''')
 
@@ -373,6 +380,11 @@ source "$TEST_INSTALLER" ${TEST_ARGS:-}
         self.assertEqual(self.site.read_text(),self.previous_site)
         self.assertFalse((self.base/'opt/rooftoptv/preflight.py').exists())
 
+    def test_unattended_is_forwarded_to_both_plan_entry_points(self):
+        for args in ('--unattended --preflight', '--unattended'):
+            result=self.run_install(TEST_ARGS=args,EXPECT_UNATTENDED='1')
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+
     def test_both_preflight_stages_gate_mutations_and_activation(self):
         result=self.run_install()
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
@@ -483,8 +495,12 @@ source "$TEST_INSTALLER" ${TEST_ARGS:-}
         for key in ("recordings_dir", "recordings_mount", "hls_dir", "state_file"):
             template[key] = self.remap(template[key])
         (self.project / "server/config.json").write_text(json.dumps(template))
-        result = self.run_install()
+        default = self.base/'etc/nginx/sites-enabled/default'
+        default.write_text('Synthetic nginx welcome site\n')
+        (self.base/'etc/os-release').write_text('ID=ubuntu\n')
+        result = self.run_install(MISSING_COMMANDS='nginx',TEST_ARGS='--unattended --install-deps')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(default.exists())
         saved = json.loads(self.config.read_text())
         self.assertEqual(saved["recordings_dir"], (self.base / 'var/lib/rooftoptv/recordings').as_posix())
         self.assertEqual(saved["recordings_mount"], "")
@@ -609,6 +625,27 @@ source "$TEST_INSTALLER" ${TEST_ARGS:-}
         result = self.run_install(MISSING_COMMANDS='nginx', TEST_ARGS='--unattended --install-deps')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('apt-get install -y nginx', self.commands())
+
+    def test_nginx_welcome_site_only_disabled_for_new_dependency(self):
+        default = self.base/'etc/nginx/sites-enabled/default'
+        available = self.base/'etc/nginx/sites-available/default'
+        custom = self.base/'etc/nginx/sites-enabled/custom'
+        (self.base/'etc/os-release').write_text('ID=ubuntu\n')
+        for missing, installed, disabled in (('nginx','0',True), ('','1',False), ('nginx','1',False), ('ffmpeg','1',False)):
+            with self.subTest(missing=missing, installed=installed):
+                default.write_text('Synthetic welcome site\n')
+                available.write_text('Synthetic available site\n')
+                custom.write_text('Synthetic custom site\n')
+                result=self.run_install(MISSING_COMMANDS=missing, NGINX_INSTALLED=installed, TEST_ARGS='--unattended --install-deps')
+                self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+                self.assertEqual(default.exists(),not disabled)
+                self.assertEqual(available.read_text(),'Synthetic available site\n')
+                self.assertEqual(custom.read_text(),'Synthetic custom site\n')
+                self.assertIn('location /api/',self.site.read_text())
+                result=self.run_install(NGINX_INSTALLED='1',TEST_ARGS='--unattended --install-deps')
+                self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+                self.assertEqual(default.exists(),not disabled)
+                self.assertEqual(custom.read_text(),'Synthetic custom site\n')
 
     def test_unresolved_local_installs_mdns_only_with_opt_in(self):
         (self.base / 'etc/os-release').write_text('ID=ubuntu\n')

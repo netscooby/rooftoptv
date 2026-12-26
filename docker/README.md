@@ -60,13 +60,13 @@ Download the Docker archive and its matching checksum from
 [releases](https://github.com/netscooby/rooftoptv/releases). Checksums detect changed transfer bytes; they
 do not establish an unknown distributor's identity.
 
-For a bundle named `rooftoptv-docker-dev.tar.gz`, place its matching `.sha256` file
+For a bundle named `rooftoptv-docker-0.2.1-beta.tar.gz`, place its matching `.sha256` file
 beside it. Run from that directory:
 
 ```sh
 bash <<'SH'
 set -euo pipefail
-archive="$PWD/rooftoptv-docker-dev.tar.gz"
+archive="$PWD/rooftoptv-docker-0.2.1-beta.tar.gz"
 sha256sum -c "$archive.sha256"
 workdir=$(mktemp -d "$PWD/rooftoptv-unpack-XXXXXXXX")
 tar -xzf "$archive" -C "$workdir"
@@ -74,8 +74,8 @@ printf 'Package directory: %s\n' "$workdir/rooftoptv-docker-dev"
 SH
 ```
 
-Use the actual supplied filename if different. Stop on a checksum error. Enter the
-printed package directory before continuing; never extract over an older package.
+Stop on a checksum error. Enter the printed package directory before continuing;
+never extract over an older package.
 
 To build the package yourself, see the
 [source-build guide](https://github.com/netscooby/rooftoptv/blob/main/docs/BUILD.md).

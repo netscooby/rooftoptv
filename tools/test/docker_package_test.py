@@ -37,7 +37,8 @@ class PackageTests(unittest.TestCase):
         gradle.write_text('versionName = "0.2.1-beta"\n')
         self.git('add', '.')
         self.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'Synthetic fixture')
-        self.output = self.repo/'review.tar.gz'
+        self.output = Path(self.tmp.name)/builder.RELEASE_NAME
+        self.source_path = Path(self.tmp.name)/builder.SOURCE_NAME
         self.context = patch.multiple(builder, ROOT=self.repo, DOCKER=['Dockerfile'], PAYLOAD=['server/server.py', 'web/config.html'])
         self.context.start()
         self.addCleanup(self.context.stop)
@@ -46,8 +47,10 @@ class PackageTests(unittest.TestCase):
         return subprocess.check_output(['git', *args], cwd=self.repo, stderr=subprocess.DEVNULL)
 
     def build(self, release_tag=None):
+        _, source, modes = builder.committed_source()
+        self.source_path.write_bytes(builder.archive_bytes(source, builder.SOURCE_NAME[:-7], compresslevel=0, modes=modes))
         with contextlib.redirect_stdout(io.StringIO()), patch.object(builder, 'privacy_check') as gate:
-            builder.build(self.output, release_tag=release_tag)
+            builder.build(self.output, source_path=self.source_path, release_tag=release_tag)
             gate.assert_called_once()
         return self.output.read_bytes()
 
@@ -62,18 +65,71 @@ class PackageTests(unittest.TestCase):
             names = [m.name for m in t]
         self.assertFalse(any('untracked.txt' in name or 'review.tar.gz' in name for name in names))
 
+    def test_canonical_source_builder_hash_and_checksum_match_embedded_source(self):
+        import build_source_package as canonical
+        with patch.object(canonical, 'ROOT', self.repo), patch.object(canonical, 'validate_source_offer', return_value=builder.SOURCE_NAME), patch.object(canonical, 'privacy_check'):
+            (self.repo/'web/config.html').write_text('<a href="/rooftoptv-source-0.2.1-beta.tar.gz">Source</a>')
+            self.git('add', '.')
+            self.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'Synthetic source offer')
+            canonical.build(self.source_path)
+        with patch.object(builder, 'privacy_check'):
+            builder.build(self.output, source_path=self.source_path)
+        builder.verify(self.output, source_path=self.source_path)
+        with tarfile.open(self.output) as archive:
+            embedded = archive.extractfile(builder.PREFIX+'/payload/web/'+builder.SOURCE_NAME).read()
+        digest = builder.sha(embedded)
+        self.assertEqual(digest, builder.sha(self.source_path.read_bytes()))
+        self.assertEqual(self.source_path.with_name(builder.SOURCE_NAME+'.sha256').read_text(), digest+'  '+builder.SOURCE_NAME+'\n')
+        with tarfile.open(fileobj=io.BytesIO(embedded)) as archive:
+            self.assertTrue(all(m.name.startswith(builder.SOURCE_NAME[:-7]+'/') for m in archive))
+            self.assertFalse(any(m.name.endswith('/SOURCE_SNAPSHOT.json') for m in archive))
+        self.source_path.write_bytes(b'Synthetic different archive')
+        with self.assertRaisesRegex(ValueError, 'differs from supplied canonical'):
+            builder.verify(self.output, source_path=self.source_path)
+
+    def test_noncanonical_source_is_rejected_without_replacing_package(self):
+        self.build()
+        before=self.output.read_bytes()
+        _, source, modes=builder.committed_source()
+        cases=[('wrong-directory',source,modes)]
+        changed=dict(source); changed['NOTICE']=b'Synthetic stale source'
+        cases.append((builder.SOURCE_NAME[:-7],changed,modes))
+        changed_modes=dict(modes); changed_modes['NOTICE']=0o755
+        cases.append((builder.SOURCE_NAME[:-7],source,changed_modes))
+        for prefix, files, file_modes in cases:
+            with self.subTest(prefix=prefix, modes=file_modes):
+                self.source_path.write_bytes(builder.archive_bytes(files,prefix,compresslevel=0,modes=file_modes))
+                with self.assertRaisesRegex(ValueError,'Canonical source'):
+                    builder.build(self.output,source_path=self.source_path)
+                self.assertEqual(self.output.read_bytes(),before)
+        with self.assertRaisesRegex(ValueError,'filename'):
+            builder.build(self.output,source_path=self.source_path.with_name('wrong.tar.gz'))
+
+    def test_download_guide_matches_versioned_asset_and_extracted_layout(self):
+        readme=(ROOT/'docker/README.md').read_text()
+        name=builder.RELEASE_NAME
+        self.assertIn('archive="$PWD/'+name+'"',readme)
+        self.assertNotIn('rooftoptv-docker-dev.tar.gz',readme)
+        self.assertIn('$workdir/'+builder.PREFIX,readme)
+        self.assertIn('./setup.sh',readme)
+        self.assertIn('docker compose up -d --build --wait',readme)
+        for name in ('setup.sh','compose.yaml','Dockerfile'):
+            self.assertTrue((ROOT/'docker'/name).is_file())
+
     def test_dirty_tracked_file_is_rejected_without_replacing_output(self):
         self.build()
         original = self.output.read_bytes()
         (self.repo/'NOTICE').write_text('Synthetic uncommitted change')
         with self.assertRaisesRegex(ValueError, 'match HEAD'):
-            builder.build(self.output)
+            builder.build(self.output, source_path=self.source_path)
         self.assertEqual(self.output.read_bytes(), original)
 
     def test_failed_privacy_gate_leaves_no_new_archive_or_checksum(self):
+        _, source, modes = builder.committed_source()
+        self.source_path.write_bytes(builder.archive_bytes(source, builder.SOURCE_NAME[:-7], compresslevel=0, modes=modes))
         with patch.object(builder, 'privacy_check', side_effect=ValueError('Synthetic rejection')), contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(ValueError, 'Synthetic rejection'):
-                builder.build(self.output)
+                builder.build(self.output, source_path=self.source_path)
         self.assertFalse(self.output.exists())
         self.assertFalse(self.output.with_name(self.output.name+'.sha256').exists())
 
@@ -83,7 +139,7 @@ class PackageTests(unittest.TestCase):
         checksum = self.output.with_name(self.output.name+'.sha256').read_bytes()
         with patch.object(builder, 'privacy_check', side_effect=ValueError('Synthetic rejection')), contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(ValueError, 'Synthetic rejection'):
-                builder.build(self.output)
+                builder.build(self.output, source_path=self.source_path)
         self.assertEqual(self.output.read_bytes(), original)
         self.assertEqual(self.output.with_name(self.output.name+'.sha256').read_bytes(), checksum)
 
@@ -92,7 +148,7 @@ class PackageTests(unittest.TestCase):
         before = (self.output.read_bytes(), self.output.with_name(self.output.name+'.sha256').read_bytes())
         with patch.object(builder, 'verify', side_effect=ValueError('Synthetic verification failure')):
             with self.assertRaisesRegex(ValueError, 'Synthetic verification failure'):
-                builder.build(self.output)
+                builder.build(self.output, source_path=self.source_path)
         self.assertEqual((self.output.read_bytes(), self.output.with_name(self.output.name+'.sha256').read_bytes()), before)
 
     def tag_release(self, tag='v0.2.1-beta'):
@@ -128,6 +184,13 @@ class PackageTests(unittest.TestCase):
             self.build(tag)
         self.assertFalse(self.output.exists())
 
+    def test_release_rejects_an_unversioned_download_filename(self):
+        self.tag_release()
+        self.output=self.output.with_name('rooftoptv-docker-dev.tar.gz')
+        with self.assertRaisesRegex(ValueError,'Docker release filename'):
+            self.build('v0.2.1-beta')
+        self.assertFalse(self.output.exists())
+
     def test_manifest_and_nested_source_identify_the_commit(self):
         self.tag_release()
         self.build('v0.2.1-beta')
@@ -135,8 +198,9 @@ class PackageTests(unittest.TestCase):
         with tarfile.open(self.output) as t:
             manifest = json.load(t.extractfile(builder.PREFIX+'/MANIFEST.json'))
             source = t.extractfile(builder.PREFIX+'/payload/web/'+builder.SOURCE_NAME).read()
-        with tarfile.open(fileobj=io.BytesIO(source)) as t:
-            snapshot = json.load(t.extractfile('rooftoptv-source-docker-dev/SOURCE_SNAPSHOT.json'))
+            snapshot = json.load(t.extractfile(builder.PREFIX+'/SOURCE_SNAPSHOT.json'))
+        self.assertEqual(source, self.source_path.read_bytes())
+        self.assertEqual(snapshot['source_sha256'], builder.sha(source))
         self.assertEqual(manifest['commit'], self.git('rev-parse', 'HEAD').decode().strip())
         self.assertEqual(snapshot['commit'], manifest['commit'])
 
@@ -152,18 +216,15 @@ class PackageTests(unittest.TestCase):
                         for m in archive}
 
         package = unpack(io.BytesIO(self.output.read_bytes()), builder.PREFIX)
-        path = 'payload/web/' + builder.SOURCE_NAME
-        source = unpack(io.BytesIO(package[path]), 'rooftoptv-source-docker-dev')
         def verify(outer, inner):
-            for files, name, flags in ((source, 'SOURCE_SNAPSHOT.json', inner),
+            for files, name, flags in ((package, 'SOURCE_SNAPSHOT.json', inner),
                                        (package, 'MANIFEST.json', outer)):
                 metadata = json.loads(files[name])
                 metadata.pop('release', None)
                 metadata.pop('development', None)
                 metadata.update(flags)
-                if files is package:
-                    files[path] = builder.archive_bytes(source, 'rooftoptv-source-docker-dev')
-                    metadata['files'][path] = builder.sha(files[path])
+                if name == 'MANIFEST.json':
+                    metadata['files']['SOURCE_SNAPSHOT.json'] = builder.sha(files['SOURCE_SNAPSHOT.json'])
                 files[name] = json.dumps(metadata).encode()
             self.output.write_bytes(builder.archive_bytes(package, builder.PREFIX))
             with contextlib.redirect_stdout(io.StringIO()):
@@ -233,7 +294,7 @@ class PackageTests(unittest.TestCase):
             self.assertIn('[Docker](README.md#docker)', archive.extractfile(builder.PREFIX+'/MAINTENANCE.md').read().decode())
             nested = archive.extractfile(builder.PREFIX+'/payload/web/'+builder.SOURCE_NAME).read()
         with tarfile.open(fileobj=io.BytesIO(nested)) as archive:
-            self.assertEqual(archive.extractfile('rooftoptv-source-docker-dev/docker/README.md').read().decode(), readme)
+            self.assertEqual(archive.extractfile('rooftoptv-source-0.2.1-beta/docker/README.md').read().decode(), readme)
 
 
 if __name__ == '__main__':

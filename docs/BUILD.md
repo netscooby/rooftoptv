@@ -59,11 +59,17 @@ uploading a release is a separate action.
 
 ## Build a Docker package
 
-Use a clean tracked checkout with Git and Python 3.9+ available:
+Use a clean checkout with Git and Python 3.9+ available. Reuse the matching source
+archive built above; if building only Docker, generate that archive once first:
 
 ```sh
-python3 tools/build_docker_package.py --output rooftoptv-docker-dev.tar.gz
-python3 tools/build_docker_package.py --verify rooftoptv-docker-dev.tar.gz
+python3 tools/build_source_package.py --output tools/test/.work/packages/rooftoptv-source-0.2.1-beta.tar.gz
+python3 tools/build_docker_package.py \
+  --source tools/test/.work/packages/rooftoptv-source-0.2.1-beta.tar.gz \
+  --output tools/test/.work/packages/rooftoptv-docker-dev.tar.gz
+python3 tools/build_docker_package.py \
+  --source tools/test/.work/packages/rooftoptv-source-0.2.1-beta.tar.gz \
+  --verify tools/test/.work/packages/rooftoptv-docker-dev.tar.gz
 ```
 
 These commands build and verify a development package. For distribution, use
@@ -71,11 +77,25 @@ a clean checkout at the annotated tag matching the app version. Supply the
 tag explicitly and require release classification when checking the download:
 
 ```sh
-python3 tools/build_docker_package.py --release-tag v0.2.1-beta --output rooftoptv-docker-dev.tar.gz
-python3 tools/build_docker_package.py --verify rooftoptv-docker-dev.tar.gz --require-release
+python3 tools/build_docker_package.py --release-tag v0.2.1-beta \
+  --source tools/test/.work/packages/rooftoptv-source-0.2.1-beta.tar.gz \
+  --output tools/test/.work/packages/rooftoptv-docker-0.2.1-beta.tar.gz
+python3 tools/build_docker_package.py --require-release \
+  --source tools/test/.work/packages/rooftoptv-source-0.2.1-beta.tar.gz \
+  --verify tools/test/.work/packages/rooftoptv-docker-0.2.1-beta.tar.gz
 ```
 
-The package contains its runtime and matching complete source. Extract it into
+Generate the canonical source archive once and supply that same file to the native
+and Docker builders and as the separate source download. The Docker builder
+checks its filename, directory structure, committed bytes and executable modes,
+then embeds it unchanged. Verification with `--source` compares the exact archive
+bytes. Its SHA-256 must match the separate source download and its published
+checksum. Docker-specific commit/classification metadata stays in the package-root
+`SOURCE_SNAPSHOT.json`, outside the canonical source archive.
+
+The package contains its runtime and matching complete source. The versioned
+Docker download extracts to `rooftoptv-docker-dev`; keep that directory layout and
+the existing Compose project/image names during upgrades. Extract it into
 a fresh directory and follow [Docker installation](../docker/README.md). Build
 the image from that extracted package to use its intended build context.
 

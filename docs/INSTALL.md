@@ -82,6 +82,12 @@ Omit `--install-deps` if all dependencies are already installed. `--unattended` 
 
 Normal installation checks the plan before changes, provisions files/account/permissions, then checks again as `rooftoptv`, including real temporary file probes and selected encoder execution. It validates nginx, enables Rooftop TV and restarts it. A failure after managed-file replacement attempts rollback using `/var/backups/rooftoptv/install-*`. Provisioned packages/accounts/directories can remain. See [recovery](MAINTENANCE.md#recover-an-install-or-update).
 
+When `--install-deps` installs nginx as a new dependency, Rooftop TV disables
+nginx's default welcome site by removing `/etc/nginx/sites-enabled/default`.
+The available default configuration remains on disk. If nginx is already
+installed, its other sites, including any enabled default site, are preserved.
+Repeated installations and upgrades preserve those existing sites.
+
 Existing `/etc/rooftoptv/config.json` overrides runtime defaults on updates; fresh installs use `server/config.json`. Explicit `TUNER_HOST`, `USE_VAAPI`, `REC_DIR`, `REC_MOUNT`, `REC_REQUIRE_MOUNT` override saved choices. `WEB_PORT` overrides generated nginx listening ports; otherwise existing listen directives are preserved. Avoid stale overrides during updates.
 
 
