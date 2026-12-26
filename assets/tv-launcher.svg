@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="576" viewBox="0 0 1024 576">
+  <rect width="1024" height="576" fill="#0f1c27"/>
+  <g transform="translate(332,40) scale(.703125)">
+    <path d="M256 129 L398 204 C422 218 432 235 432 262 V319 C432 354 411 372 379 372 H133 C101 372 80 354 80 319 V262 C80 235 90 218 114 204 Z" fill="none" stroke="#59e2b7" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M232 224 Q226 220 226 228 V292 Q226 300 233 296 L289 263 Q296 259 289 255 Z" fill="#59e2b7"/>
+  </g>
+  <text x="512" y="439" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="700" font-size="82" fill="#ffffff">Rooftop TV</text>
+</svg>

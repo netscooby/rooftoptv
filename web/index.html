@@ -1,0 +1,2966 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rooftop TV</title>
+<link rel="icon" href="/brand-mark.svg" type="image/svg+xml">
+<script src="/hls.min.js"></script>
+<style>
+  :root { color-scheme: dark; --bg:#0e1521; --panel:#151f2e; --line:#2a394d; --fg:#eef4fc; --dim:#a5b6cb; --accent:#81c1ff; --red:#ff6e80; --green:#70dfaf; --channel-width:142px; --timeline-width:2016px; }
+  * { box-sizing: border-box; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px system-ui,sans-serif; overflow:hidden; }
+  button { font:inherit; color:var(--fg); background:#242933; border:1px solid var(--line); border-radius:6px; padding:7px 12px; cursor:pointer; white-space:nowrap; }
+  button:hover { border-color:var(--accent); }
+  button.on { background:#1d2b40; border-color:var(--accent); color:var(--accent); }
+  button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  [hidden] { display:none !important; }
+  /* Keyboard and remote-control cursor */
+  .fx { outline:3px solid var(--accent) !important; outline-offset:-3px; position:relative; z-index:3; }
+
+  #guide { display:flex; flex-direction:column; height:100vh; height:100dvh; }
+  #ghead { height:60px; flex:none; display:flex; align-items:center; gap:14px; padding:0 24px; background:var(--panel); border-bottom:1px solid var(--line); position:relative; z-index:5; }
+  #ghead h1 { font-size:21px; letter-spacing:-.04em; margin:0; }
+  .brand { display:flex; align-items:center; gap:8px; min-width:0; }
+  .brand small { display:block; color:var(--muted, #adc0cd); font-size:11px; margin-top:2px; }
+  @media(max-width:640px) { .brand small { display:none; } .brand img { width:30px; } }
+  #menu-toggle { display:grid; place-items:center; padding:8px; }
+  #menu-toggle svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
+  #guide-clock { margin-left:auto; color:var(--fg); font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .primary { background:var(--accent); color:#0c2137; font-weight:650; border-color:var(--accent); }
+  .primary:hover { background:#b2daff; }
+  #nav-shade { position:fixed; inset:60px 0 0; background:#050910b3; z-index:4; }
+  #side { position:fixed; inset:60px auto 0 0; width:min(278px, 86vw); overflow:auto; background:var(--panel); border-right:1px solid var(--line); padding:14px; display:flex; flex-direction:column; gap:5px; z-index:5; }
+  #side button { text-align:left; min-height:40px; background:transparent; border-color:transparent; }
+  #side button:hover, #side button.on { background:#20334d; border-color:#375473; }
+  .nav-filters { display:grid; gap:3px; border-block:1px solid var(--line); padding:12px 0; margin:6px 0; }
+  .nav-label { color:var(--dim); padding:0 12px 5px; font-size:12px; }
+  .nav-filters button { margin-left:8px; }
+  #overview { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:stretch; gap:24px; padding:20px 24px; }
+  #preview { position:relative; width:clamp(216px, 25vw, 320px); aspect-ratio:16/9; background:#05080e; }
+  #stage { position:absolute; inset:0; background:#05080e; }
+  body:not(.playback-view) #preview { border:1px solid var(--line); border-radius:9px; overflow:hidden; }
+  body:not(.playback-view) #preview .recovery { font-size:13px; gap:5px; padding:7px; overflow:auto; }
+  #gdetails { min-height:0; min-width:0; display:flex; flex-direction:column; position:relative; }
+  #gdetails h2 { margin:3px 0 5px; font-size:clamp(18px, 2.4vw, 31px); line-height:1.1; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+  #gdetails p { margin:0; }
+  #detail-meta { color:var(--accent); font-size:13px; font-weight:600; }
+  #detail-copy { flex:1 1 0; min-height:0; overflow:auto; color:var(--dim); font-size:14px; line-height:1.45; }
+  #detail-episode { color:var(--fg); }
+  #detail-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding-top:8px; }
+  #detail-actions:focus-visible, #gbody:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  #detail-actions:focus-visible { min-height:24px; }
+  #detail-state { color:#ff9eac; font-size:13px; }
+  #guide-toolbar { display:flex; align-items:center; gap:12px; flex:none; padding:8px 24px; background:#121c2a; border-block:1px solid var(--line); }
+  .guide-heading { display:flex; align-items:baseline; gap:12px; }
+  #guide-toolbar h2 { font-size:17px; margin:0; }
+  #guide-filter, #gtime { color:var(--dim); font-size:13px; }
+  #gtime { margin-left:auto; }
+  .time-controls { display:flex; gap:5px; }
+  .empty { padding:16px; color:var(--dim); }
+  .rd { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--red); flex:none; }
+  .rd.sched { background:transparent; border:2px solid var(--red); }
+
+  #v { display:block; width:100%; height:100%; object-fit:contain; }
+  video::cue { background-color:rgba(0,0,0,.8); color:#fff; font-size:140%; }
+  #msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--dim); pointer-events:none; text-align:center; padding:20px; font-size:18px; }
+  .recovery { position:absolute; inset:0; z-index:8; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:16px; text-align:center; background:#080b10; color:var(--fg); }
+  .recovery[hidden] { display:none; }
+  .recovery small { color:var(--dim); }
+  .recovery .actions { display:flex; gap:8px; }
+  .recovery button:focus { outline:3px solid var(--accent); }
+  #pauseicon { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); font-size:64px; opacity:0; pointer-events:none; text-shadow:0 2px 12px #000; }
+  #pauseicon.on { opacity:.85; }
+  #ctl { background:var(--panel); border-top:1px solid var(--line); }
+  #nowbar { padding:6px 14px; color:var(--dim); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #nowbar:empty { display:none; }
+  #prog { display:flex; align-items:center; gap:12px; padding:6px 14px 0; }
+  #seek { flex:1; accent-color:var(--accent); min-width:60px; }
+  #behind { color:var(--dim); min-width:110px; text-align:right; font-variant-numeric:tabular-nums; }
+  #behind.live { color:var(--green); }
+  #btns { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px 14px 10px; }
+  #btns button { min-width:40px; padding:7px 9px; }
+  #btns .sp { flex:1; }
+  #rec { color:#ff9a9c; }
+  #rec.active { color:#fff; background:#8a1f21; border-color:var(--red); }
+  body.recmode #golive, body.recmode #rec, body.recmode #mvbtn, body.recmode.fs #bguide { display:none; }
+  body:not(.playback-view) #ctl { display:none; }
+  body.playback-view #guide > .guide-chrome, body.playback-view #gdetails { display:none; }
+  body.playback-view #overview, body.playback-view #preview { display:contents; }
+  body.playback-view #stage { position:fixed; background:#000; }
+  body.playback-view #ctl { position:absolute; left:0; right:0; bottom:0; border:0; padding-top:60px; background:linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.9) 40%); visibility:hidden; opacity:0; pointer-events:none; transition:opacity .2s; z-index:5; }
+  body.playback-view.bar #ctl { visibility:visible; opacity:1; pointer-events:auto; }
+  #commercial-prompt { position:absolute; bottom:32px; left:50%; transform:translateX(-50%); z-index:4; padding:12px; border-radius:10px; background:#101826ee; color:white; white-space:nowrap; }
+  #commercial-prompt[hidden], body.bar #commercial-prompt, body:not(.playback-view) #commercial-prompt { display:none; }
+  #commercial-prompt button { margin-left:8px; }
+  body.playback-view #nowbar { color:#cfd3da; font-size:15px; }
+  body.playback-view:not(.bar) { cursor:none; }
+
+  .ov { display:none; position:fixed; inset:0; background:var(--bg); flex-direction:column; z-index:10; }
+  .ovh { display:flex; gap:8px; align-items:center; padding:10px 14px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .ovh .mid { flex:1; text-align:center; color:var(--dim); }
+  .ovh h2 { margin:0 10px 0 0; font-size:17px; }
+  #gtype.on { background:var(--accent); color:#06121f; }
+
+  /* guide grid */
+  #gbody { overflow:auto; flex:1; overscroll-behavior:contain; overflow-anchor:none; scrollbar-gutter:stable; isolation:isolate; }
+  .grow { display:flex; width:calc(var(--channel-width) + var(--timeline-width)); }
+  .glabel { width:var(--channel-width); flex:none; padding:0 10px; line-height:40px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left; background:#182434; border:0; border-right:1px solid #354963; border-bottom:1px solid var(--line); border-radius:0; position:sticky; left:0; z-index:4; font-size:13px; }
+  .glabel b { color:var(--dim); font-weight:600; margin-right:7px; }
+  .grow.cur .glabel { background:#233c58; box-shadow: inset 3px 0 var(--accent); }
+  .glabel.selected { background:#2f5278; outline:1px solid var(--accent); outline-offset:-1px; }
+  .gtrack { position:relative; flex:1; min-width:0; height:40px; background:repeating-linear-gradient(to right,var(--line) 0 1px,transparent 1px calc(100% / 12)); }
+  .gstick { position:sticky; top:0; z-index:5; background:#121c2a; }
+  .gstick .glabel, #gruler { height:31px; line-height:31px; color:var(--dim); font-size:12px; font-weight:600; }
+  #gruler div { position:absolute; padding-left:8px; }
+  .gtrack::after { content:''; display:var(--now-display, none); position:absolute; z-index:3; left:var(--now-left); inset-block:0; width:2px; background:#fb7c85; pointer-events:none; }
+  #gruler::after { border-top:6px solid #fb7c85; width:8px; margin-left:-3px; background:linear-gradient(to right,transparent 3px,#fb7c85 3px 5px,transparent 5px); }
+  .gcell { position:absolute; top:2px; bottom:2px; padding:0 7px; background:#1a2637; border:1px solid #28384e; border-radius:4px; overflow:hidden; white-space:nowrap; font-size:13px; display:flex; align-items:center; gap:6px; }
+  .gcell:hover { border-color:var(--accent); }
+  /* fill = program type; on now = light gray (white = the one you are watching) */
+  .t-movie { --tc:#6a3d9a; } .t-sports { --tc:#2e7d32; } .t-news { --tc:#1565c0; } .t-kids { --tc:#d9701a; } .t-reality { --tc:#ad1457; }
+  .t-comedy { --tc:#9a7b00; } .t-docs { --tc:#00796b; } .t-drama { --tc:#6d4c41; } .t-talk { --tc:#455a64; }
+  .gcell[class*="t-"] { box-shadow:inset 3px 0 var(--tc); }
+  .gcell.dim { opacity:.45; }
+  .gcell.now { background:#24364e; }
+  .gcell.playing { background:#2c4969; }
+  .gcell.selected { background:#2f5278; border-color:var(--accent); color:white; }
+  /* the Type menu doubles as the color legend */
+  .btns button[class*="ty-"]::before { content:''; display:inline-block; width:16px; height:16px; border-radius:3px; margin-right:12px; vertical-align:-3px; background:var(--tc); }
+  .btns .ty-movie { --tc:#6a3d9a; } .btns .ty-sports { --tc:#2e7d32; } .btns .ty-news { --tc:#1565c0; } .btns .ty-kids { --tc:#d9701a; } .btns .ty-reality { --tc:#ad1457; }
+  .btns .ty-comedy { --tc:#9a7b00; } .btns .ty-docs { --tc:#00796b; } .btns .ty-drama { --tc:#6d4c41; } .btns .ty-talk { --tc:#455a64; }
+  .gcell.rec { border-color:var(--red); }
+  .gcell span.tx { overflow:hidden; text-overflow:ellipsis; }
+
+  .channel-logo { width:26px; height:22px; object-fit:contain; vertical-align:middle; margin-right:5px; }
+  #recent-row { display:flex; align-items:center; gap:7px; flex-wrap:wrap; padding:6px 12px; }
+  #recent-row[hidden], #recent-button[hidden] { display:none; }
+  #recent-button { display:none; }
+  #dlg.bottom-sheet { align-items:flex-end; }
+  #dlg.bottom-sheet .box { width:min(100%,520px); max-height:65vh; margin:0; border-radius:16px 16px 0 0; }
+  @media(max-width:700px) { #recent-row { display:none; } #recent-button:not([hidden]) { display:inline-block; } }
+  /* recordings */
+  #rbody { overflow:auto; flex:1; padding:6px 0; }
+  #rhead { flex-wrap:wrap; }
+  .rrow { display:flex; align-items:center; gap:12px; margin:4px 14px; padding:10px 14px; background:#1b1f27; border:1px solid var(--line); border-radius:8px; cursor:pointer; scroll-margin:60px; }
+  .rrow .info { flex:1; min-width:0; }
+  .rrow .ti { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rrow .ti i { font-style:normal; font-weight:400; color:var(--dim); }
+  .rrow .me { color:var(--dim); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
+  .rrow .pb { height:3px; background:var(--line); margin-top:6px; border-radius:2px; overflow:hidden; }
+  .rrow .pb div { height:100%; background:var(--accent); }
+  .badge { font-size:12px; padding:2px 8px; border-radius:10px; border:1px solid var(--line); color:var(--dim); white-space:nowrap; }
+  .badge.rec { color:#fff; background:#8a1f21; border-color:var(--red); }
+  .badge.fail { color:#ffb86b; border-color:#7a5320; }
+  .rrow .del, .rrow .exp { padding:6px 10px; }
+  #rdisk { color:var(--dim); font-size:13px; }
+
+  /* dialogs and channel picker */
+  .pop { display:none; position:fixed; inset:0; background:rgba(0,0,0,.72); align-items:center; justify-content:center; z-index:60; }
+  #search { z-index:50; }
+  #search .box { width:640px; padding:0; display:flex; flex-direction:column; height:80vh; }
+  #search .ovh { border-radius:12px 12px 0 0; }
+  #sq { margin:12px 16px 6px; padding:9px 12px; background:var(--bg); border:1px solid var(--line); color:var(--fg); border-radius:6px; font:inherit; font-size:16px; }
+  #sq:focus { outline:none; border-color:var(--accent); }
+  #sinfo { color:var(--dim); font-size:13px; padding:2px 18px 8px; }
+  #sres { overflow:auto; flex:1; }
+  .sr { padding:9px 18px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .sr:hover { background:#20242d; }
+  .sr .ti { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sr .ti i { font-style:normal; font-weight:400; color:var(--dim); }
+  .sr .me { color:var(--dim); font-size:13px; margin-top:2px; display:flex; gap:8px; align-items:center; }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 22px; min-width:380px; max-width:min(600px,92vw); max-height:88vh; overflow:auto; }
+  .box h2 { margin:0 0 6px; font-size:18px; }
+  .box .dl { color:var(--dim); font-size:14px; margin:4px 0; line-height:1.4; }
+  .box .dl.desc { max-height:6.2em; overflow:hidden; }
+  .box .chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:12px; padding:6px; border-radius:8px; align-items:center; }
+  .box .chips label { color:var(--dim); font-size:13px; margin-right:4px; }
+  .box .chips input { flex:1; min-width:220px; padding:7px 10px; background:var(--bg); border:1px solid var(--line); color:var(--fg); border-radius:6px; font:inherit; }
+  .box .chips input:focus { outline:none; border-color:var(--accent); }
+  .badge.ser { color:#9ec5ff; border-color:#35507a; }
+  .box .btns button { display:block; width:100%; margin-top:8px; text-align:left; padding:10px 14px; }
+  .box .btns button.danger { color:#ff9a9c; }
+
+  /* multiview */
+  #mv { display:none; position:fixed; inset:0; background:#000; z-index:20; }
+  #mv-zoom-controls { position:absolute; bottom:0; left:0; right:0; z-index:9; padding:12px; background:rgba(10,18,28,.94); display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:center; }
+  #mv-zoom-controls[hidden] { display:none; }
+  #mv-zoom-seek { flex:1 1 100%; min-width:0; }
+  #mvgrid { position:absolute; inset:0; display:grid; gap:6px; padding:6px; }
+  #mvgrid.n1 { grid-template:1fr / 1fr; padding:0; }
+  #mvgrid.n2 { grid-template:1fr / 1fr 1fr; }
+  #mvgrid.n3 { grid-template:1fr 1fr / 2fr 1fr; }
+  #mvgrid.n3 .mvw:nth-child(1) { grid-row:1 / 3; }
+  #mvgrid.n4 { grid-template:1fr 1fr / 1fr 1fr; }
+  #mvgrid.focused:not(.n1) { grid-template:repeat(6,minmax(0,1fr)) / repeat(6,minmax(0,1fr)); }
+  .layout-choice { display:flex; align-items:center; gap:14px; width:100%; text-align:left; }
+  .layout-icon { display:inline-grid; flex:none; width:64px; height:36px; grid-template:repeat(6,1fr) / repeat(6,1fr); gap:2px; }
+  .layout-icon.balanced { grid-template:repeat(2,1fr) / repeat(2,1fr); }
+  .layout-icon i { background:var(--accent); }
+  #mvgrid.zoomed .mvw:not(.zoom) { visibility:hidden; }
+  .mvw { position:relative; background:#050607; overflow:hidden; border-radius:4px; min-width:0; min-height:0; }
+  .mvw video { width:100%; height:100%; object-fit:contain; background:#000; }
+  #mvgrid:not(.n1) .mvw.sel { outline:4px solid var(--accent); outline-offset:-4px; }
+  #mv.info-hidden .mvl { display:none; }
+  .mvl { position:absolute; left:8px; top:8px; background:rgba(0,0,0,.62); padding:3px 9px; border-radius:5px; font-size:13px; pointer-events:none; }
+  .mvs { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--dim); pointer-events:none; text-align:center; padding:10px; }
+  .mvw.ok .mvs { display:none; }
+  body.playback-view #mvgrid .mvw.zoom { position:fixed; inset:0; z-index:5; border-radius:0; outline:none !important; }   /* One tile covers the grid while the others keep playing */
+  body.mv-preview #mv { position:absolute; z-index:1; }
+  body.mv-preview #mvgrid { display:block; padding:0; }
+  body.mv-preview #mvgrid .mvw { position:absolute; inset:0; outline:none; }
+  body.mv-preview #mvgrid .mvw:not(.sel), body.mv-preview #mvgrid :is(.mvl,.mvs) { visibility:hidden; }
+
+  #toast { position:fixed; left:50%; bottom:110px; transform:translateX(-50%); background:rgba(18,20,26,.96); border:1px solid var(--accent); padding:10px 18px; border-radius:8px; z-index:200; opacity:0; pointer-events:none; transition:opacity .2s; max-width:80vw; text-align:center; }
+  #toast.on { opacity:1; }
+  @media (max-width:600px) {
+    :root { --channel-width:99px; --timeline-width:1680px; }
+    #ghead { gap:9px; padding-inline:12px; }
+    #ghead h1 { font-size:19px; }
+    #guide-clock { font-size:13px; }
+    #overview { grid-template-columns:minmax(0,1fr); gap:9px; padding:10px 12px; }
+    #preview { width:min(100%, 238px, 32dvh); }
+    #gdetails h2 { font-size:18px; }
+    #detail-copy { flex:auto; max-height:2.9em; font-size:13px; }
+    #detail-actions { padding-top:5px; }
+    #detail-actions button { font-size:13px; }
+    #guide-toolbar { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 8px; padding:6px 12px; }
+    .guide-heading { gap:7px; }
+    #guide-toolbar h2 { font-size:14px; }
+    #gtime { grid-row:2; margin:0; font-size:11px; }
+    .time-controls { grid-row:1 / 3; grid-column:2; }
+    .time-controls button { padding:7px 9px; }
+    .glabel { padding-inline:6px; }
+    .glabel b { margin-right:4px; }
+    .grow[data-g] .glabel { display:flex; align-items:center; gap:4px; line-height:normal; }
+    .glabel .channel-text { display:flex; flex-direction:column; min-width:0; line-height:14px; }
+    .glabel .channel-text b { margin:0; font-size:12px; }
+    .glabel .callsign { overflow:hidden; text-overflow:ellipsis; font-size:11px; }
+    .glabel .channel-logo { flex:none; width:22px; margin:0; }
+    .box { min-width:0; }
+    #rhead { flex-wrap:wrap; }
+    #rdisk { flex-basis:70%; text-align:left; }
+  }
+  @media (max-width:475px) {
+    #gtime { grid-row:1; grid-column:2; }
+    .time-controls { grid-row:2; grid-column:1 / -1; justify-content:flex-end; flex-wrap:wrap; }
+  }
+.diagnostics-overlay { position:absolute; right:8px; top:42px; z-index:5; pointer-events:none; white-space:pre-line; margin:0; padding:7px 10px; background:#000c; color:white; font:12px/1.4 monospace; max-width:calc(100% - 16px); }
+</style>
+</head>
+<body>
+<main id="guide">
+  <header id="ghead" class="guide-chrome">
+    <button id="menu-toggle" aria-label="Navigation menu" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+    <div class="brand"><img src="/brand-mark.svg" alt="" width="40" height="40"><div><h1>Rooftop TV</h1><small>Self-hosted live TV and DVR for HDHomeRun</small></div></div>
+    <time id="guide-clock"></time>
+  </header>
+  <div id="nav-shade" class="guide-chrome" hidden></div>
+  <nav id="side" class="guide-chrome" aria-label="Main navigation" hidden>
+    <button id="nav-multiview">Start Multiview</button>
+    <button id="nav-resume" hidden>Resume Playback</button>
+    <button id="nav-stop">Stop Playback</button>
+    <button id="gsearch">Search</button>
+    <div class="nav-filters" role="group" aria-label="Guide filters">
+      <div class="nav-label">Guide Filter</div>
+      <button class="mb" data-mode="all">All Channels</button>
+      <button class="mb" data-mode="fav">Favorites</button>
+      <button class="mb" data-mode="hd">HD Only</button>
+      <button id="gtype">Type</button>
+    </div>
+    <button id="recbtn">Recordings</button>
+    <button id="nav-status">Status</button>
+    <button id="nav-settings">Settings</button>
+    <button id="nav-exit">Exit Rooftop TV</button>
+  </nav>
+  <section id="overview" aria-label="Playback preview and program information">
+    <div id="preview">
+    <div id="stage">
+      <video id="v" autoplay playsinline></video>
+      <pre id="diagnostics-main" class="diagnostics-overlay" hidden></pre>
+      <div id="msg"></div>
+      <div id="commercial-prompt" hidden role="status" aria-label="Commercial break">
+        Commercial break <button id="commercial-dismiss">← Dismiss</button><button id="commercial-skip">Skip →</button>
+      </div>
+      <div id="pauseicon">⏸</div>
+      <div id="ctl">
+        <div id="nowbar"></div>
+        <div id="prog"><input id="seek" type="range" min="0" max="1000" value="1000" tabindex="-1"><span id="behind" class="live">LIVE</span></div>
+        <div id="btns">
+          <button id="m5" title="Back 5 minutes">−5m</button>
+          <button id="back" title="Back 15 seconds">⟲15</button>
+          <button id="pp" title="Play / pause">⏯</button>
+          <button id="stop" title="Stop playback" aria-label="Stop playback">■</button>
+          <button id="fwd" title="Forward 30 seconds">30⟳</button>
+          <button id="p5" title="Forward 5 minutes">+5m</button>
+          <span class="sp"></span>
+          <button id="rec" title="Record (r)">● Rec</button>
+          <button id="golive" title="Jump to live">Live</button>
+          <button id="cc" title="Captions (c)">CC</button>
+          <button id="quality" title="Playback quality and diagnostics">Quality</button>
+          <button id="mvbtn" title="Multiview (m)">⧉ Multi</button>
+          <button id="bguide" title="Guide (g)">Guide</button>
+          <button id="view-switch">Theater Mode</button><button id="recent-button" hidden>Recent</button>
+        </div>
+        <div id="recent-row" role="group" aria-label="Recent Channels" hidden></div>
+      </div>
+    </div>
+      <div id="mv"><div id="mvgrid" class="n1"></div><div id="mv-zoom-controls" role="group" aria-label="Zoomed channel timeshift" hidden><input id="mv-zoom-seek" type="range" min="0" max="1000" value="1000" aria-label="Seek zoomed channel"><span id="mv-zoom-clock">LIVE</span><button id="mv-zoom-pause">Pause</button><button id="mv-zoom-back">−15s</button><button id="mv-zoom-m5">−5m</button><button id="mv-zoom-forward">+30s</button><button id="mv-zoom-live">Go Live</button><button id="mv-zoom-actions">Tile Actions</button><button id="mv-zoom-grid">Back to Multiview</button></div></div>
+    </div>
+    <div id="gdetails" class="guide-chrome">
+      <p id="detail-meta"></p>
+      <h2 id="detail-title">TV Guide</h2>
+      <div id="detail-copy" role="region" aria-label="Program description"><p id="detail-episode"></p><p id="detail-description"></p></div>
+      <div id="detail-actions" role="group" aria-label="Program actions" tabindex="-1">
+        <button id="detail-watch" class="primary" hidden>Watch live</button>
+        <button id="detail-record" hidden>Record</button>
+        <span id="detail-state"></span>
+      </div>
+    </div>
+  </section>
+  <div id="guide-toolbar" class="guide-chrome">
+    <div class="guide-heading"><h2 id="guide-title">TV Guide</h2><span id="guide-filter"></span></div>
+    <span id="gtime"></span>
+    <div class="time-controls">
+      <button data-hours="-24">−24h</button>
+      <button data-hours="-12">−12h</button>
+      <button id="gnow">Now</button>
+      <button data-hours="12">+12h</button>
+      <button data-hours="24">+24h</button>
+    </div>
+  </div>
+  <div id="gbody" class="guide-chrome" role="region" aria-label="Program listings" tabindex="0">
+    <div class="grow gstick"><div class="glabel">Channel</div><div id="gruler" class="gtrack"></div></div>
+    <div id="grows"></div>
+  </div>
+</main>
+
+<div id="recs" class="ov">
+  <div id="rhead" class="ovh">
+    <h2>Recordings</h2>
+    <button id="rtab-all">All</button><button id="rtab-active">Recording</button><button id="rtab-up">Scheduled</button><button id="rtab-rec">Completed</button><button id="rtab-issues">Issues</button><button id="rtab-series">Series</button>
+    <button id="rgroupback" hidden>Back to titles</button><button id="rselect" hidden>Select</button><button id="rselectall" hidden>Select all in group</button><button id="rdelete" hidden>Delete selected</button><span id="rdisk" class="mid"></span><button id="rclose">Back to Guide</button>
+  </div>
+  <div id="rbody"></div>
+</div>
+
+<div id="search" class="pop">
+  <div class="box">
+    <div class="ovh"><h2>Find a program</h2><span class="mid"></span><button id="sclose">✕</button></div>
+    <input id="sq" placeholder="Title, episode or description…" autocomplete="off">
+    <div id="sinfo"></div>
+    <div id="sres"></div>
+  </div>
+</div>
+
+<div id="dlg" class="pop"><div class="box" id="dbox"></div></div>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const v = $('#v'), msg = $('#msg');
+const SID = Math.random().toString(36).slice(2, 10);
+const lget = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lset = (k, x) => { try { localStorage.setItem(k, x); } catch (e) {} };
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+function mk(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function fmtTime(t) { return new Date(t * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); }
+function fmtDay(t) { return new Date(t * 1000).toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric'}); }
+function fmtDur(s) { s = Math.round(s / 60); return s >= 60 ? Math.floor(s / 60) + 'h ' + String(s % 60).padStart(2, '0') + 'm' : s + 'm'; }
+function fmtSize(b) { return b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB'; }
+function fmtHMS(s) { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); }
+
+async function api(path, method = 'GET', body) {
+  const opt = {method};
+  if (body) { opt.headers = {'Content-Type': 'application/json'}; opt.body = JSON.stringify(body); }
+  const r = await fetch('/api/' + path, opt);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+const q = (mvw) => '?sid=' + SID + (mvw ? '&mv=1' : '');
+
+let toastT;
+function toast(text, ms = 3000) {
+  const t = $('#toast'); t.textContent = text; t.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms);
+}
+
+// ------------------------------------------------------------------ state
+let curMv = false;   // true while the main picture is a (lighter) multiview-profile stream
+let channels = [], guideData = {}, current = null, playMode = 'live', recItem = null;
+let guideEnds = {};
+const recentStorageKey = 'recentChannels:v1:' + location.origin;
+let recentHistory = [];
+try { const saved = JSON.parse(lget(recentStorageKey) || '[]'); if (Array.isArray(saved)) recentHistory = saved.filter(x => typeof x === 'string').slice(0,6); } catch (_) {}
+function recentChannels() { return [...new Set(recentHistory)].filter(g => g !== current).map(g => channels.find(c => c.guide === g)).filter(Boolean).slice(0,5); }
+function rememberSuccessfulChannel(g) {
+  recentHistory = [g, ...recentHistory.filter(x => x !== g)].slice(0,6);
+  lset(recentStorageKey, JSON.stringify(recentHistory)); drawRecent();
+}
+function channelLogo(c) {
+  if (!c.icon) return null;
+  try { if (!['http:','https:'].includes(new URL(c.icon, location.href).protocol)) return null; } catch (_) { return null; }
+  const img = mk('img','channel-logo'); img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.src = c.icon;
+  img.onerror = () => img.remove(); return img;
+}
+let recentSignature = '';
+function drawRecent() {
+  const list = recentChannels(), visible = playMode === 'live' && !MV.on && list.length > 0;
+  $('#recent-row').hidden = !visible; $('#recent-button').hidden = !visible;
+  const signature = JSON.stringify([visible, list]); if (signature === recentSignature) return; recentSignature = signature;
+  const row = $('#recent-row'); row.replaceChildren(mk('span',null,'Recent'));
+  for (const c of list) { const button = mk('button'); const icon = channelLogo(c); if (icon) button.append(icon); button.append(document.createTextNode(c.guide + ' ' + c.name)); button.onclick = () => watchChannel(c.guide); row.append(button); }
+}
+$('#recent-button').onclick = () => {
+  dialog({title:'Recent Channels',buttons:recentChannels().map(c=>({t:c.guide+' '+c.name,fn:()=>watchChannel(c.guide)})).concat([{t:'Close'}])});
+  $('#dlg').classList.add('bottom-sheet');
+  const buttons = dlgLayer.items;
+  recentChannels().forEach((c,i) => { const icon=channelLogo(c); if (icon && buttons[i]) buttons[i].el.prepend(icon); });
+};
+let hls = null, recPing = null, mainRecovery = null;
+let recPlaying = false, recReport = Promise.resolve();
+let dvr = {items: [], disk: null, problem: null};
+let playbackView = lget('webPlaybackView') === 'fullscreen' ? 'fullscreen' : 'theater';
+let viewMode = 'guide', realFs = false, barT = null;
+const inPlaybackView = () => viewMode !== 'guide';
+let mode = lget('chMode') || 'all';
+if (!['all', 'fav', 'hd'].includes(mode)) mode = 'all';
+const MV_LAYOUTS = [['balanced', 'Balanced'], ['focused-bottom', 'Focused Bottom'], ['focused-right', 'Focused Right']];
+const MV = {on: false, wins: [], sel: 0, max: 4, serverMax: 4, prevView: 'guide', zoom: null,
+  layout: MV_LAYOUTS.some(([key]) => key === lget('multiviewLayout')) ? lget('multiviewLayout') : 'balanced', paneOrder: []};
+
+function inMode(c) {
+  if (mode === 'fav') return !!c.fav;
+  if (mode === 'hd') return c.guide.endsWith('.1');   // the main .1 channel of each station
+  return true;
+}
+function nowNext(g) {
+  const p = guideData[g]; if (!p) return [null, null];
+  const t = Date.now() / 1000, i = p.findIndex(x => x.e > t);
+  if (i < 0) return [null, null];
+  return p[i].s <= t ? [p[i], p[i + 1] || null] : [null, p[i]];
+}
+function visible(text) {
+  const t = (text || '').toLowerCase();
+  return channels.filter(c => {
+    if (!inMode(c)) return false;
+    if (!t) return true;
+    const [n] = nowNext(c.guide);
+    return c.name.toLowerCase().includes(t) || c.guide.startsWith(t) || (n && n.t.toLowerCase().includes(t));
+  });
+}
+function setMode(m) {
+  mode = m; lset('chMode', m);
+  if (gtype) gtypeSet = typeChannels(gtype);
+  guideTypeSync();
+  if (!inPlaybackView()) { guideFixCursor(); drawGuide(true); }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.mb');
+  if (b) {
+    setMode(b.dataset.mode);
+    if (b.closest('#side')) setNavigation(false);
+  }
+  if (!e.target.closest('#guide, #recs, #dlg, .recovery') && document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
+});
+
+// ------------------------------------------------------------------ DVR state
+const isActive = i => i.status === 'recording' || (i.status === 'scheduled' && i.start <= Date.now() / 1000);
+const activeFor = (g, ps) => dvr.items.find(i => (i.status === 'scheduled' || i.status === 'recording') && i.guide === g && Math.abs(i.ps - ps) < 1);
+const recordingOn = g => dvr.items.find(i => i.guide === g && isActive(i));
+async function loadDvr() {
+  try { dvr = await api('dvr'); } catch (e) { return; }
+  updateRecBtn();
+  refreshGuide();
+  if (layers.includes(recsLayer)) recsDraw();
+  if (topLayer() === dlgLayer && dlgLayer.opt?.recordingId) {
+    const item = dvr.items.find(i => i.id === dlgLayer.opt.recordingId);
+    if (item?.status === 'done') { const selected = dlgLayer.idx; recAction(item); dlgLayer.idx = clamp(selected, 0, dlgLayer.items.length - 1); dlgLayer.focus(); }
+    else dlgLayer.close();
+  }
+}
+function updateRecBtn() {
+  const a = current && playMode === 'live' && recordingOn(current);
+  const b = $('#rec'); b.classList.toggle('active', !!a); b.textContent = a ? '● REC' : '● Rec';
+}
+
+async function loadLineup() {
+  try {
+    channels = await api('lineup');
+    channels.sort((a, b) => parseFloat(a.guide) - parseFloat(b.guide));
+    const last = lget('lastChannel');
+    guideFixCursor(); refreshGuide();
+    loadGuide();
+    if (!current && !MV.on && playMode === 'live' && lget('webStartup') === 'last' && channels.some(c => c.guide === last)) watchChannel(last);
+  } catch (e) { $('#grows').replaceChildren(mk('p', 'empty', 'Could not load channels. ' + e.message)); }
+}
+async function loadGuide() {
+  try {
+    const data = await api('guide'); guideData = data.channels || {};
+    channels = channels.map(c => ({...c, icon:data.stations?.[c.guide]?.icon || ''})); drawRecent();
+    // Listings are sorted by start, so an overlapping program can end after the final entry.
+    guideEnds = Object.fromEntries(Object.entries(guideData).map(([g, programs]) =>
+      [g, programs.reduce((end, p) => Math.max(end, p.e), 0)]));
+    guideFixCursor(true); refreshGuide(); updateNow();
+  } catch (e) {}
+}
+function updateNow() {
+  const el = $('#nowbar');
+  el.textContent = ''; el.title = '';
+  if (playMode === 'rec' && recItem) {
+    const h = mk('b', null, recItem.title); h.style.color = 'var(--fg)'; el.appendChild(h);
+    el.appendChild(document.createTextNode(' · ' + recItem.guide + ' ' + recItem.name + ' · ' + fmtDay(recItem.started || recItem.start) + ' ' + fmtTime(recItem.started || recItem.start) + (recItem.sub ? ' — ' + recItem.sub : '')));
+    return;
+  }
+  if (!current) return;
+  const ch = channels.find(c => c.guide === current);
+  const head = mk('b', null, current + (ch && ch.name ? ' ' + ch.name : ''));
+  head.style.color = 'var(--fg)';
+  el.appendChild(head);
+  const [n, x] = nowNext(current);
+  if (!n) return;
+  el.appendChild(document.createTextNode(' · ' + n.t + (n.st ? ' — ' + n.st : '') + ' · until ' + fmtTime(n.e) +
+    (x ? '   |   Next: ' + x.t + ' ' + fmtTime(x.s) : '')));
+  el.title = n.d || '';
+}
+
+// ------------------------------------------------------------------ playback
+// BEGIN RECOVERY POLICY (also exercised by the standalone Node regressions)
+class StreamRecovery {
+  constructor(now) { this.reset(now); }
+  reset(now) { this.state = 'RETRYING'; this.attempts = 0; this.interrupted = false; this.attached(now); }
+  attached(now) { this.position = null; this.sampleAt = this.progressAt = now; this.samples = 0; this.stable = 0; }
+  interrupt() {
+    if (this.state === 'FAILED' || (this.interrupted && this.state !== 'PLAYING')) return;
+    this.state = 'INTERRUPTED'; this.interrupted = true; this.stable = 0;
+  }
+  failedAttempt() { this.interrupted = true; this.state = this.attempts >= 3 ? 'FAILED' : 'INTERRUPTED'; }
+  beginAttempt(now) {
+    if (this.state !== 'INTERRUPTED') return false;
+    if (this.attempts >= 3) { this.state = 'FAILED'; return false; }
+    this.attempts++; this.state = 'RETRYING'; this.attached(now); return true;
+  }
+  backoff() { return [1000, 3000, 7000][Math.min(this.attempts, 2)]; }
+  sample(now, position, wantsPlay, ready) {
+    if (this.state === 'INTERRUPTED' || this.state === 'FAILED') return;
+    const before = this.position, delta = before === null ? 0 : position - before;
+    if (!wantsPlay) this.progressAt = now;
+    else if (ready && before !== null && delta > 0.04 && delta < Math.max(2.5, (now - this.sampleAt) / 500)) {
+      if (now - this.progressAt > 2000) { this.samples = 0; this.stable = 0; }
+      this.progressAt = now;
+      if (++this.samples >= 2) {
+        this.state = 'PLAYING'; this.interrupted = false;
+        if (!this.stable) this.stable = now;
+        if (now - this.stable >= 20000) this.attempts = 0;
+      }
+    } else if (before !== null && (delta < -0.5 || delta > 2.5)) {
+      this.progressAt = now; this.samples = 0;
+    }
+    this.position = position; this.sampleAt = now;
+    if (wantsPlay && this.state === 'PLAYING' && now - this.progressAt >= 20000) this.interrupt();
+    else if (wantsPlay && this.state === 'RETRYING' && now - this.progressAt >= 25000) this.failedAttempt();
+  }
+}
+function sameStream(watched, health) {
+  return health.alive === true && (!watched.boot_id || !health.boot_id || watched.boot_id === health.boot_id) &&
+    (!watched.generation || !health.generation || watched.generation === health.generation);
+}
+// END RECOVERY POLICY
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+let watchQueue = Promise.resolve();
+function queueWatch(run) {
+  const result = watchQueue.then(run);
+  watchQueue = result.catch(() => {}).then(() => sleep(350));
+  return result;
+}
+function playbackPath(action, owner, prompt = false) {
+  const params = new URLSearchParams({sid: owner.sid, broker: '1'});
+  if (owner.mv) params.set('mv', '1');
+  if (action === 'ping') params.set('lease', '1');
+  if (owner.session?.generation) params.set('generation', owner.session.generation);
+  if (owner.session?.lease_id) params.set('attachment', owner.session.lease_id);
+  if (owner.watchRequest) params.set('request', owner.watchRequest);
+  if (prompt) params.set('prompt', '1');
+  return '/api/' + action + '/' + owner.guide + '?' + params;
+}
+async function playbackPost(action, owner, timeout = 65000, prompt = false) {
+  const abort = new AbortController(), timer = setTimeout(() => abort.abort(), timeout);
+  try {
+    const r = await fetch(playbackPath(action, owner, prompt),
+      {method: 'POST', signal: abort.signal, cache: 'no-store'});
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const err = new Error(data.error || r.statusText);
+      err.reason = data.reason;
+      throw err;
+    }
+    return data;
+  } finally { clearTimeout(timer); }
+}
+function recoveryOverlay(container, retry, leave, tile) {
+  const el = mk('div', 'recovery'); el.hidden = true;
+  const title = mk('strong'), detail = mk('small'), actions = mk('div', 'actions');
+  const again = mk('button', null, 'Retry'), back = mk('button', null, tile ? 'Remove' : 'Stop playback');
+  again.onclick = retry; back.onclick = leave;
+  el.setAttribute('aria-live', 'polite');
+  el.addEventListener('pointerdown', e => e.stopPropagation());
+  el.addEventListener('click', e => { if (!tile || e.target.closest('button')) e.stopPropagation(); });
+  actions.append(again, back); el.append(title, detail, actions); container.append(el);
+  let last = '';
+  return {el, render(policy, error, reason = "") {
+    const failed = policy.state === 'FAILED', visible = policy.interrupted && policy.state !== 'PLAYING';
+    const state = visible ? policy.state + ':' + error + ':' + reason : '';
+    if (last === state) return;
+    last = state; el.hidden = !visible;
+    title.textContent = failed ? ({no_nextgen_tuner: 'No NextGen tuner available', device_decoder: 'Device cannot decode this stream', capture_failed: 'Channel capture failed', no_tuner: 'No tuners available'}[reason] || 'Unable to resume playback') : 'Stream interrupted';
+    detail.textContent = failed ? (error || 'The stream did not resume.') : 'Connection lost. Attempting to reconnect…';
+    again.hidden = !failed;
+    if (failed && !tile && topLayer() === mainLayer && inPlaybackView()) again.focus({preventScroll: true});
+  }};
+}
+
+function viewerId() { return Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10); }
+function livePlayback(video, guide, mv, container, leave, tile = null, carry = null) {
+  const owner = {guide, mv, sid: carry ? carry.sid : viewerId(),
+    active: true, busy: false, attached: false, wantsPlay: true, session: null, hls: null, error: '',
+    pingAt: performance.now(), pinging: false, pingFailures: 0, timer: null, released: false, restartLease: false,
+    policy: new StreamRecovery(performance.now())};
+  const policy = owner.policy;
+  owner.canCarry = () => owner.attached && !policy.interrupted &&
+    (policy.state === 'PLAYING' || owner.transferred);
+  owner.overlay = recoveryOverlay(container, () => owner.retry(), leave, !!tile);
+  let lastState;
+  const render = () => {
+    owner.overlay.render(policy, owner.error, owner.failureReason);
+    if (tile) tile.el.classList.toggle('ok', policy.state === 'PLAYING' || policy.interrupted);
+    else if (policy.state === 'PLAYING' || policy.interrupted) msg.style.display = 'none';
+    if (lastState !== policy.state && !inPlaybackView() && viewingOwner() === owner) {
+      syncViewingAction();
+      drawProgramDetails();
+    }
+    if (tile && policy.state === 'PLAYING' && lastState && lastState !== 'PLAYING' && lastState !== 'STARTING') mvShowInfo();
+    lastState = policy.state;
+  };
+  const detach = () => {
+    captionPending.add(video); ccReset(video); mediaAttachments.delete(video); qualityPlayers.delete(video);
+    clearTimeout(owner.qualityDiscovery);
+    owner.attached = false;
+    if (owner.hls) owner.hls.destroy();
+    owner.hls = null;
+    if (tile) tile.hls = null;
+    else { hls = null; $('#behind').textContent = ''; $('#behind').className = ''; }
+    video.removeAttribute('src'); video.load();
+  };
+  const fault = () => {
+    if (!owner.active || owner.busy || !owner.attached || !owner.wantsPlay || policy.state === 'FAILED') return;
+    if (policy.state === 'RETRYING' && policy.interrupted) policy.failedAttempt();
+    else policy.interrupt();
+    schedule();
+  };
+  const lostSession = () => { if (policy.state === 'PLAYING') fault(); };
+  const mediaError = () => {
+    if (video.error?.code === 3) block('This device could not decode the video. Close another screen or try lower quality.', 'device_decoder');
+    else fault();
+  };
+  video.addEventListener('error', mediaError);
+  video.addEventListener('ended', fault);
+  function block(message, reason = "") {
+    owner.failureReason = reason;
+    owner.error = message;
+    policy.interrupted = true; policy.state = 'FAILED';
+    schedule();
+  }
+  owner.attach = (data, url, position, transferred = false) => {
+    if (!transferred) { owner.compatibility = lget('playbackMode') === 'compatibility'; data = clientPlaybackData(data, mv, owner.compatibility); }
+    detach(); owner.session = data; owner.error = ''; owner.failureReason = ''; owner.pingFailures = 0; owner.pingAt = performance.now();
+    policy.attached(performance.now()); owner.attached = true;
+    owner.transferred = transferred;
+    if (Number.isFinite(position) && data.source) owner.pingAt -= 10000;
+    owner.url = url || (data.multivariant || data.playlist) + '?boot=' + encodeURIComponent(data.boot_id || '') +
+      '&generation=' + encodeURIComponent(data.generation || '') + '&fresh=' + Date.now();
+    ccReset(video);
+    owner.hls = attachHls(video, owner.url, {live: true, onFatal: () => { if (owner.session === data) fault(); },
+      isCurrent: () => owner.active && owner.attached && owner.session === data,
+      shouldPlay: () => owner.active && owner.attached && owner.session === data && owner.wantsPlay,
+      cfg: Object.assign(mv && tile ? {backBufferLength: MV.zoom === tile ? 60 : 10, maxBufferLength: MV.zoom === tile ? 30 : 12} : {},
+        Number.isFinite(position) ? {startPosition: position} : {})});
+    if (tile) { tile.hls = owner.hls; tile.playlist = owner.url; mvLayout(); }
+    else hls = owner.hls;
+    if (data.quality_manifest && !data.multivariant && !url) {
+      const discover = async () => {
+        if (!owner.active || owner.session !== data || !owner.attached) return;
+        try {
+          const response = await fetch(data.quality_manifest, {cache: 'no-store'});
+          if (response.ok && (await response.text()).includes('#EXT-X-STREAM-INF:')) {
+            const position = video.currentTime;
+            const wallTime = owner.hls?.playingDate?.getTime();
+            qualityEvent(video, 'renditions discovered');
+            owner.attach({...data, multivariant: data.quality_manifest}, null, position, true);
+            if (Number.isFinite(wallTime) && owner.hls) owner.hls.qualityResumeWall = wallTime;
+            return;
+          }
+        } catch (_) {}
+        if (owner.active && owner.session === data) owner.qualityDiscovery = setTimeout(discover, 1000);
+      };
+      owner.qualityDiscovery = setTimeout(discover, 500);
+    }
+    render();
+  };
+  async function acquire() {
+    if (!owner.active || owner.busy) return;
+    owner.busy = true;
+    let requestOwner = null, attached = false;
+    try {
+      if (owner.restartLease) {
+        owner.restartLease = false;
+        await playbackPost('stop', owner, 8000, true).catch(() => {});
+        if (!owner.active) return;
+        owner.sid = viewerId(); // a delayed stop cannot detach the new lease
+      }
+      owner.watchRequest = viewerId();
+      requestOwner = {guide: owner.guide, mv: owner.mv, sid: owner.sid, watchRequest: owner.watchRequest};
+      let data, pendingUntil = 0;
+      while (owner.active) {
+        try {
+          data = await queueWatch(() => owner.active ? playbackPost('watch', owner) : null);
+          break;
+        } catch (e) {
+          if (!['source_starting', 'recording_priority'].includes(e.reason)) throw e;
+          if (!pendingUntil) pendingUntil = performance.now() + 45000;
+          if (performance.now() >= pendingUntil) { block(e.message); return; }
+          await sleep(1000);
+        }
+      }
+      if (!data) return;
+      if (!owner.active) { playbackPost('stop', {...requestOwner, session: data}, 8000, true).catch(() => {}); return; }
+      if (!data.playlist) throw new Error('The server did not return a stream');
+      owner.attach(data);
+      attached = true;
+      lset('lastChannel', guide);
+    } catch (e) {
+      if (!owner.active) return;
+      if (e.reason === 'no_tuner') block('No free tuner. Select Retry when one is available.', e.reason);
+      else if (e.reason === 'no_nextgen_tuner' || e.reason === 'capture_failed') block(e.message, e.reason);
+      else if (e.reason === 'stream_limit') block('Live stream limit reached. Select Retry when a stream closes.');
+      else if (e.reason === 'released') block('The tuner was released. Select Retry to tune again.');
+      else { owner.error = e.message; policy.failedAttempt(); }
+    } finally {
+      if (requestOwner && !attached && owner.active) playbackPost('stop', requestOwner, 8000, true).catch(() => {});
+      owner.watchRequest = null;
+      owner.busy = false;
+      if (owner.active) schedule();
+    }
+  }
+  function schedule() {
+    if (policy.interrupted && owner.attached && policy.state !== 'RETRYING') detach();
+    if (policy.state === 'FAILED' && !owner.released) {
+      owner.released = true; playbackPost('stop', owner, 8000).catch(() => {});
+    }
+    render();
+    if (!owner.active || owner.busy || owner.timer || policy.state !== 'INTERRUPTED') return;
+    owner.timer = setTimeout(() => {
+      owner.timer = null;
+      if (owner.active && policy.beginAttempt(performance.now())) { render(); acquire(); }
+      else render();
+    }, policy.backoff() + (tile ? Math.max(0, MV.wins.indexOf(tile)) * 400 : 0));
+  }
+  owner.retry = () => {
+    if (!owner.active || owner.busy || policy.state !== 'FAILED') return;
+    owner.sid = viewerId(); owner.released = false; owner.error = ''; owner.session = null;
+    policy.reset(performance.now()); policy.interrupt(); schedule();
+  };
+  owner.stop = (release = true, prompt = true) => {
+    if (!owner.active) return;
+    owner.active = false; clearInterval(owner.monitor); clearTimeout(owner.timer);
+    video.removeEventListener('error', mediaError); video.removeEventListener('ended', fault);
+    detach(); owner.overlay.el.remove();
+    if (release && !owner.released) return playbackPost('stop', owner, 8000, prompt).catch(() => {});
+  };
+  owner.monitor = setInterval(() => {
+    if (!owner.active || owner.busy || !owner.attached) return;
+    const now = performance.now();
+    const firstStall = !policy.interrupted && policy.attempts === 0;
+    policy.sample(now, video.currentTime, owner.wantsPlay, !video.paused && !video.seeking && video.readyState >= 2);
+    if (!tile && !owner.recordedRecent && policy.state === 'PLAYING' && playMode === 'live' && current === guide) { owner.recordedRecent = true; rememberSuccessfulChannel(guide); }
+    if (firstStall && policy.state === 'INTERRUPTED' && owner.session?.source !== 'recording') owner.restartLease = true;
+    schedule();
+    if (!owner.attached || owner.pinging || now - owner.pingAt < 10000) return;
+    owner.pinging = true; owner.pingAt = now;
+    const session = owner.session;
+    playbackPost('ping', owner, 8000).then(result => {
+      if (!owner.active || !owner.attached || session !== owner.session) return;
+      owner.pingFailures = 0;
+      if (result.reason === 'released') block('The tuner was released. Select Retry to tune again.');
+      else if (!sameStream(session, result)) lostSession();
+    }).catch(() => {
+      if (owner.active && owner.attached && session === owner.session && ++owner.pingFailures >= 2) lostSession();
+    }).finally(() => { owner.pinging = false; });
+  }, 500);
+  owner.start = acquire;
+  return owner;
+}
+function tryPlay(el) { return el.play().catch(() => { el.muted = true; return el.play().catch(() => {}); }); }
+
+// one HLS player on one <video>; o.cfg = hls.js overrides, o.maxRetries / o.onFatal for non-live use
+const mediaAttachments = new WeakMap();
+const qualityPlayers = new Map();
+const qualityHistory = [];
+function selectedQuality() { const value = lget('playbackQuality'); return ['low', 'medium', 'highest'].includes(value) ? value : 'auto'; }
+function playbackRate(value) {
+  if (!Number.isFinite(value) || value <= 0) return 'unavailable';
+  return value >= 1000000 ? (value / 1000000).toFixed(1) + ' Mbps' :
+    value >= 1000 ? Math.round(value / 1000) + ' kbps' : Math.round(value) + ' bps';
+}
+function qualityEvent(video, event) {
+  const state = qualityPlayers.get(video);
+  if (!state) return;
+  let buffered = 0;
+  for (let i = 0; i < video.buffered.length; i++) if (video.currentTime >= video.buffered.start(i) && video.currentTime <= video.buffered.end(i)) buffered = video.buffered.end(i) - video.currentTime;
+  const h = state.hls, level = h?.levels?.[h.currentLevel];
+  const sample = {at: Date.now(), event, mode: h ? selectedQuality() : 'auto', requestedMode: selectedQuality(), native: !h,
+    rendition: level ? {width: level.width, height: level.height, bitrate: level.bitrate, level: h.currentLevel} : {width: video.videoWidth, height: video.videoHeight},
+    bandwidth: Number.isFinite(h?.bandwidthEstimate) ? Math.round(h.bandwidthEstimate) : null,
+    bufferedSeconds: buffered, position: video.currentTime};
+  state.last = sample; qualityHistory.push(sample); if (qualityHistory.length > 120) qualityHistory.shift();
+  if ($('#dialog-title')?.textContent === 'Playback quality' && video === (MV.on ? (MV.zoom || MV.wins[MV.sel])?.video : v)) {
+    const button = [...document.querySelectorAll('#dbox button')].find(b => b.textContent.startsWith('Automatic'));
+    if (button) button.textContent = automaticQualityLabel(video) + ((h ? selectedQuality() : 'auto') === 'auto' ? ' ✓' : '');
+  }
+}
+window.playbackQualityDiagnostics = () => ({players: [...qualityPlayers.values()].map(s => s.last), switches: qualityHistory.slice()});
+function automaticQualityLabel(video) {
+  const state = qualityPlayers.get(video), height = state?.hls?.levels?.[state.hls.currentLevel]?.height || video?.videoHeight;
+  return 'Automatic' + (height ? ' · ' + height + 'p' : '');
+}
+function applyQuality(video) {
+  const state = qualityPlayers.get(video), h = state?.hls;
+  if (h?.levels?.length) {
+    const ordered = h.levels.map((level, i) => ({i, bitrate: level.bitrate})).sort((a, b) => a.bitrate - b.bitrate);
+    const medium = ordered.filter(({i}) => h.levels[i].height <= 720 && h.levels[i].bitrate <= 3500000).at(-1) || ordered[0];
+    const target = selectedQuality() === 'auto' ? -1 : selectedQuality() === 'low' ? ordered[0].i : selectedQuality() === 'medium' ? medium.i : ordered.at(-1).i;
+    if (!state.started) { h.startLevel = target < 0 ? ordered[0].i : target; state.started = true; }
+    h.loadLevel = target;
+  }
+  qualityEvent(video, 'selected mode');
+}
+function qualityDialog() {
+  const video = MV.on ? (MV.zoom || MV.wins[MV.sel])?.video : v;
+  const state = qualityPlayers.get(video), h = state?.hls;
+  qualityEvent(video, 'diagnostics');
+  const options = h?.levels?.length > 1 ? [['auto', automaticQualityLabel(video)], ['highest', 'Highest'], ['medium', 'Medium'], ['low', 'Low']] : [['auto', automaticQualityLabel(video)]];
+  const sample = state?.last;
+  dialog({title: 'Playback quality', lines: [h ? 'This browser only. DVR quality is unchanged.' : 'Native HLS controls quality automatically; manual selection is unavailable.',
+      sample ? 'Resolution: ' + (sample.rendition.height || '?') + 'p · buffered ' + sample.bufferedSeconds.toFixed(1) + 's' : 'No live playback',
+      sample ? 'Stream bitrate (reported): ' + playbackRate(sample.rendition.bitrate) : '',
+      sample ? 'Estimated download throughput: ' + playbackRate(sample.bandwidth) : '',
+      'Download throughput estimates segment transfer speed, not the stream bitrate.',
+      h && h.levels?.length < 2 ? 'Only one server rendition is currently available.' : ''],
+    buttons: options.map(([mode, label]) => ({t: label + ((h ? selectedQuality() : 'auto') === mode ? ' ✓' : ''), fn: () => {
+      lset('playbackQuality', mode); qualityPlayers.forEach((_, video) => applyQuality(video));
+    }})).concat([{t: 'Close'}])});
+}
+$('#quality').onclick = qualityDialog;
+
+function clientPlaybackData(data, mv, compatibility) {
+  if (!compatibility) return data;
+  const manifest = mv ? data.multiview_compatibility_playlist : data.full_compatibility_playlist;
+  return {...data, clientCompatibility: true, quality_manifest: manifest,
+    multivariant: data.compatibility_ready ? manifest : undefined};
+}
+function applyTileLimit() {
+  const saved = Number(lget('maxTiles'));
+  MV.max = Math.min(MV.serverMax, [1, 2, 3, 4].includes(saved) ? saved : 4);
+}
+const CLIENT_VERSION = '0.2.1-beta';
+function clientSettings() {
+  setNavigation(false);
+  dialog({title: 'Settings', lines: ['Rooftop TV web ' + CLIENT_VERSION, 'Settings apply to this browser.',
+    'Playback changes apply to newly started or retuned channels. Multiview limits apply when adding screens; existing screens keep playing.'],
+    buttons: [
+      {t: 'Playback: ' + (lget('playbackMode') === 'compatibility' ? 'Compatibility' : 'Normal'), fn: () => {
+        dialog({title: 'Playback mode', lines: ['Normal enables Automatic and manual quality. Compatibility uses a single quality for devices with playback limitations.'],
+          buttons: [['normal', 'Normal'], ['compatibility', 'Compatibility']].map(([value, label]) => ({t: label, fn: () => {lset('playbackMode', value); clientSettings(); return false;}})).concat([{t: 'Back', fn: () => {clientSettings(); return false;}}])});
+        return false;
+      }},
+      {t: 'Multiview tiles: ' + MV.max, fn: () => {
+        dialog({title: 'Multiview tiles', lines: ['Server limit: ' + MV.serverMax], buttons: Array.from({length: MV.serverMax}, (_, i) => ({t: String(i + 1), fn: () => {lset('maxTiles', String(i + 1)); applyTileLimit(); clientSettings(); return false;}})).concat([{t: 'Back', fn: () => {clientSettings(); return false;}}])});
+        return false;
+      }},
+      {t: 'Diagnostics overlay: ' + (lget('diagnosticsOverlay') === 'on' ? 'On' : 'Off'), fn: () => {
+        lset('diagnosticsOverlay', lget('diagnosticsOverlay') === 'on' ? 'off' : 'on'); refreshDiagnostics(); clientSettings(); return false;
+      }},
+      {t: 'Server settings', fn: () => {window.open('/config.html', '_blank', 'noopener');}},
+      {t: 'Close'}]});
+}
+$('#nav-settings').onclick = clientSettings;
+
+function diagnosticsText(video, sample) {
+  const value = (key, suffix = '') => sample?.[key] == null ? 'Unavailable' : sample[key] + suffix;
+  return 'Resolution: ' + (video.videoWidth && video.videoHeight ? video.videoWidth + ' × ' + video.videoHeight : 'Unavailable') +
+    '\nStreaming rate: ' + (sample?.streaming_rate == null ? 'Unavailable' : sample.streaming_rate === 0 ? '0 bps' : playbackRate(sample.streaming_rate)) +
+    '\nModulation: ' + value('modulation') + '\nSignal strength: ' + value('signal_strength', '%') +
+    '\nSignal quality: ' + value('signal_quality', '%') + '\nSymbol quality: ' + value('symbol_quality', '%') +
+    '\nFrequency: ' + (sample?.frequency == null ? 'Unavailable' : (sample.frequency / 1e6).toFixed(3) + ' MHz');
+}
+let diagnosticsBusy = false;
+const diagnosticsReadings = new WeakMap();
+function renderDiagnostics(target, sample) {
+  const text = diagnosticsText(target.video, sample);
+  if (target.el.textContent !== text) target.el.textContent = text;
+}
+async function refreshDiagnostics() {
+  const enabled = lget('diagnosticsOverlay') === 'on' && !document.hidden;
+  const targets = [{video: v, el: $('#diagnostics-main'), owner: mainRecovery},
+    ...MV.wins.map(w => ({video: w.video, el: w.overlay, owner: w.recovery}))];
+  for (const t of targets) {
+    t.el.hidden = !enabled || !(t.owner?.active || t.video === v && playMode === 'rec' && recPlaying);
+    if (!t.el.hidden) {
+      const bounds = t.el.parentElement.getBoundingClientRect(), top = bounds.height < 240 ? 8 : 42;
+      t.el.style.top = top + 'px';
+      const preferred = clamp(bounds.height / 45, 12, 24);
+      t.el.style.fontSize = Math.max(5, Math.min(preferred, (bounds.height - top - 18) / 9.8, (bounds.width - 36) / 20)) + 'px';
+      const saved = diagnosticsReadings.get(t.video);
+      const sample = saved && saved.owner === t.owner && saved.session === t.owner?.session ? saved.sample : null;
+      renderDiagnostics(t, t.owner?.session?.source === 'recording' ? null : sample);
+    } else diagnosticsReadings.delete(t.video);
+  }
+  if (!enabled || diagnosticsBusy || !targets.some(t => !t.el.hidden && t.owner?.active && t.owner.session?.source !== 'recording')) return;
+  diagnosticsBusy = true;
+  const owners = targets.map(t => t.owner), sessions = targets.map(t => t.owner?.session);
+  const update = channels => targets.forEach((t, i) => {
+    const currentOwner = t.video === v ? mainRecovery : MV.wins.find(w => w.video === t.video)?.recovery;
+    if (currentOwner !== owners[i] || currentOwner?.session !== sessions[i] || !currentOwner?.active || lget('diagnosticsOverlay') !== 'on' || document.hidden) return;
+    const sample = currentOwner.session?.source === 'recording' ? null : channels?.[currentOwner.guide] ?? null;
+    diagnosticsReadings.set(t.video, {owner: currentOwner, session: currentOwner.session, sample});
+    renderDiagnostics(t, sample);
+  });
+  try {
+    const response = await fetch('/api/diagnostics', {cache: 'no-store', signal: AbortSignal.timeout(4000)});
+    if (!response.ok) throw new Error('Telemetry unavailable');
+    const data = await response.json();
+    update(data.channels);
+  } catch (_) { update(null); }
+  finally { diagnosticsBusy = false; }
+}
+setInterval(refreshDiagnostics, 3000);
+document.addEventListener('visibilitychange', refreshDiagnostics);
+
+function attachHls(video, url, o = {}) {
+  const attachment = {};
+  mediaAttachments.set(video, attachment);
+  captionPending.add(video);
+  captionDeclarations.delete(video);
+  qualityPlayers.delete(video);
+  const captionsReady = () => {
+    if (mediaAttachments.get(video) !== attachment || (o.isCurrent && !o.isCurrent())) return false;
+    captionPending.delete(video); ccApply(); return true;
+  };
+  if (!window.Hls || !Hls.isSupported()) {
+    if (o.live) { qualityPlayers.set(video, {hls: null}); qualityEvent(video, "native automatic"); }
+    video.src = url;                       // Safari/iOS native HLS
+    const attachedSrc = video.src;
+    video.addEventListener('loadedmetadata', () => {
+      if (mediaAttachments.get(video) !== attachment || !video.hasAttribute('src') || video.src !== attachedSrc) return;
+      if (o.isCurrent && !o.isCurrent()) return;
+      captionsReady();
+      if (o.cfg?.startPosition >= 0) video.currentTime = o.cfg.startPosition;
+      if (!o.shouldPlay || o.shouldPlay()) tryPlay(video);
+    }, {once: true});
+    return null;
+  }
+  const h = new Hls(Object.assign({autoStartLoad: !o.live, startLevel: o.live ? 0 : -1, enableCEA708Captions: true, captionsTextTrack1Label: 'CC1', captionsTextTrack2Label: 'CC2', captionsTextTrack3Label: 'CC3', captionsTextTrack4Label: 'CC4', captionsTextTrack1LanguageCode: '', captionsTextTrack2LanguageCode: '', captionsTextTrack3LanguageCode: '', captionsTextTrack4LanguageCode: '', liveSyncDurationCount: 3, backBufferLength: Infinity, maxBufferLength: 30}, o.cfg || {}));
+  if (Hls.Events.MANIFEST_LOADED) h.on(Hls.Events.MANIFEST_LOADED, (_, data) => {
+    if (mediaAttachments.get(video) !== attachment) return;
+    captionDeclarations.set(video, (data.captions || []).filter(t => /^CC[1-4]$/.test(t.instreamId)).map(t =>
+      ({label: t.name || t.instreamId, language: t.lang || '', _captionService: t.instreamId.slice(2)})));
+  });
+  if (o.live) {
+    qualityPlayers.set(video, {hls: h});
+    h.on(Hls.Events.LEVEL_SWITCHED, () => qualityEvent(video, 'rendition switch'));
+    h.on(Hls.Events.FRAG_BUFFERED, () => qualityEvent(video, 'segment buffered'));
+    h.on(Hls.Events.LEVEL_LOADED, (_, data) => {
+      if (Number.isFinite(h.qualityResumeWall)) {
+        const fragment = data.details?.fragments?.[0];
+        if (Number.isFinite(fragment?.programDateTime)) {
+          video.currentTime = fragment.start + (h.qualityResumeWall - fragment.programDateTime) / 1000;
+          delete h.qualityResumeWall;
+        }
+      }
+    });
+  }
+  h.loadSource(url); h.attachMedia(video);
+  let net = 0;
+  h.on(Hls.Events.MANIFEST_PARSED, () => { if (o.live) { applyQuality(video); h.startLoad(o.cfg?.startPosition ?? -1); } if (captionsReady() && (!o.shouldPlay || o.shouldPlay())) tryPlay(video); });
+  h.on(Hls.Events.ERROR, (_, d) => {
+    if (!d.fatal) return;
+    if (o.live) { if (o.onFatal) o.onFatal(d); return; }
+    if (d.type === Hls.ErrorTypes.NETWORK_ERROR && ++net <= (o.maxRetries || 1e9)) h.startLoad();
+    else if (d.type === Hls.ErrorTypes.MEDIA_ERROR && net++ < 20) h.recoverMediaError();
+    else if (o.onFatal) o.onFatal(d);
+  });
+  return h;
+}
+function play(url, o) { ccReset(v); hls = attachHls(v, url, o || {onFatal: () => { msg.style.display = 'flex'; msg.textContent = 'Playback error'; }}); }
+
+let tuneRequest = 0;
+let layoutCarry = null;
+function backToGuide() {
+  stopPlayback();
+  openGuide();
+}
+async function tune(guide) {
+  const intent = ++tuneRequest;
+  if (playMode === 'rec') await exitRec(false);
+  if (intent !== tuneRequest || (guide === current && mainRecovery?.active)) return;
+  teardown(true);
+  v.muted = false;
+  current = guide; refreshGuide(); updateNow(); updateRecBtn();
+  msg.style.display = 'flex'; msg.textContent = 'Tuning ' + guide + '…';
+  mainRecovery = livePlayback(v, guide, false, $('#stage'), backToGuide);
+  return mainRecovery.start();
+}
+function teardown(callStop = true) {
+  resetCommercialPlayback();
+  captionPending.add(v); ccReset(v); mediaAttachments.delete(v);
+  tuneRequest++;
+  if (mainRecovery) { mainRecovery.stop(callStop); mainRecovery = null; }
+  if (hls) { hls.destroy(); hls = null; }
+  v.removeAttribute('src'); v.load();
+  if (callStop) { current = null; curMv = false; }
+}
+
+// ---- recordings playback (same player, VOD-style playlist) ----
+function reportRecording(path) {
+  // Keep a delayed heartbeat from arriving after its pause/stop notification.
+  recReport = recReport.then(() => api(path, 'POST')).catch(() => {});
+}
+function recordingHeartbeat() {
+  if (playMode !== 'rec' || !recItem || !recPlaying || v.paused || v.ended || v.seeking || v.readyState < 3) return;
+  reportRecording('rping/' + recItem.id + q() + '&pos=' + Math.floor(v.currentTime || 0));
+}
+function stopRecordingActivity() {
+  if (!recPlaying) return;
+  recPlaying = false;
+  if (recItem) reportRecording('rstop/' + recItem.id + q());
+}
+v.addEventListener('playing', () => {
+  if (playMode !== 'rec' || !recItem || v.paused || v.ended) return;
+  recPlaying = true;
+  recordingHeartbeat();
+});
+for (const event of ['pause', 'waiting', 'seeking', 'ended', 'emptied', 'error']) v.addEventListener(event, stopRecordingActivity);
+function resumePos(it) { const d = it.dur || 0; return (it.pos > 10 && (!d || it.pos < d - 30)) ? it.pos : 0; }
+function playRecording(it, fromStart) {
+  saveRecLocation();
+  popLayer(recsLayer);
+  if (MV.on) mvExit(false);
+  teardown(true);
+  v.muted = false;
+  playMode = 'rec'; recItem = it; recPlaying = false;
+  document.body.classList.add('recmode');
+  const start = fromStart ? 0 : resumePos(it);
+  msg.style.display = 'flex'; msg.textContent = 'Loading…';
+  play(it.url, {cfg: {startPosition: start, backBufferLength: 120}, maxRetries: 4,
+                onFatal: () => { stopRecordingActivity(); msg.style.display = 'flex'; msg.textContent = 'Could not play this recording'; }});
+  clearInterval(recPing);
+  recPing = setInterval(recordingHeartbeat, 10000);
+  updateNow(); updateRecBtn();
+  setViewMode(playbackView, false);
+  startCommercialPlayback(it);
+}
+async function exitRec(openList = true) {
+  if (playMode !== 'rec') return;
+  const it = recItem, pos = Math.floor(v.currentTime || 0), ended = v.ended;
+  clearInterval(recPing);
+  recPlaying = false;
+  playMode = 'live'; recItem = null;
+  resetCommercialPlayback();
+  document.body.classList.remove('recmode');
+  if (hls) { hls.destroy(); hls = null; }
+  v.removeAttribute('src'); v.load();
+  msg.textContent = '';
+  if (pos > 0 || ended) reportRecording('rping/' + it.id + q() + '&pos=' + (ended ? 0 : pos));
+  reportRecording('rstop/' + it.id + q());
+  updateNow(); updateRecBtn();
+  refreshGuide();
+  if (openList) { setViewMode('guide'); await loadDvr(); openRecs(); }
+}
+v.addEventListener('ended', () => { if (playMode === 'rec') exitRec(true); });
+
+// ---- timeshift: the seekable range is the whole HLS window ----
+const commercialPlayback = {owner: null, markers: [], dismissed: new Set(), timer: null};
+function resetCommercialPlayback() {
+  clearInterval(commercialPlayback.timer);
+  Object.assign(commercialPlayback, {owner:null, markers:[], dismissed:new Set(), timer:null});
+  updateCommercialPrompt();
+}
+function startCommercialPlayback(item) {
+  resetCommercialPlayback();
+  if (item.status !== 'done') return;
+  const owner = {}; commercialPlayback.owner = owner;
+  let pending = false;
+  const refresh = async () => {
+    if (pending) return;
+    pending = true;
+    try {
+      const result = await api('dvr/commercials/' + item.id);
+      if (commercialPlayback.owner !== owner || playMode !== 'rec' || recItem?.id !== item.id) return;
+      commercialPlayback.markers = (result.markers || []).filter(b => typeof b.id === 'string' && Number.isFinite(b.start) && Number.isFinite(b.end) && b.start >= 0 && b.end > b.start);
+      updateCommercialPrompt();
+    } catch (_) {
+      if (commercialPlayback.owner === owner) { commercialPlayback.markers = []; updateCommercialPrompt(); }
+    } finally { pending = false; }
+  };
+  refresh(); commercialPlayback.timer = setInterval(refresh, 10000);
+}
+function activeCommercial() {
+  if (playMode !== 'rec' || !commercialPlayback.owner || v.ended || v.error) return null;
+  return commercialPlayback.markers.find(b => v.currentTime >= b.start && v.currentTime < b.end && !commercialPlayback.dismissed.has(b.id)) || null;
+}
+function updateCommercialPrompt() {
+  $('#commercial-prompt').hidden = !activeCommercial() || barShown() || !inPlaybackView() || layers.length > 0;
+}
+function commercialAction(skipBreak) {
+  const block = activeCommercial();
+  if (!block || barShown() || !inPlaybackView() || layers.length) return false;
+  if (skipBreak) {
+    const r = range();
+    if (!r || block.end > r[1] || block.end <= v.currentTime) { toast('Commercial end is not seekable yet'); return true; }
+    v.currentTime = block.end;
+  } else commercialPlayback.dismissed.add(block.id);
+  updateCommercialPrompt(); return true;
+}
+$('#commercial-dismiss').onclick = () => commercialAction(false);
+$('#commercial-skip').onclick = () => commercialAction(true);
+for (const event of ['timeupdate','seeked','loadedmetadata','ended','error']) v.addEventListener(event, updateCommercialPrompt);
+
+function range() { const s = v.seekable; return s.length ? [s.start(0), s.end(s.length - 1)] : null; }
+function liveEdge() { return range()?.[1] ?? null; }
+// LIVE is the player's normal live playback point, including its HLS safety
+// delay. Comparing to the final published segment mislabels normal startup.
+function livePosition(el = v, engine = hls) {
+  const ranges = el.seekable; if (!ranges.length) return null;
+  const start = ranges.start(0), end = ranges.end(ranges.length - 1), sync = engine?.liveSyncPosition;
+  return clamp(Number.isFinite(sync) ? sync : end - 2, start, Math.max(start, end - .5));
+}
+function liveDelay(el = v, engine = hls) { const target = livePosition(el, engine); return target === null ? 0 : Math.max(0, target - el.currentTime); }
+function behindLive() { return liveDelay(); }
+function seekLive(el = v, engine = hls) {
+  const target = livePosition(el, engine);
+  // An already-live player may be closer to the edge than its safe startup
+  // point. Repeated Live presses must not move that picture backward.
+  if (target !== null && target > el.currentTime + 1) el.currentTime = target;
+}
+function fmtBehind(sec) { sec = Math.round(sec); return '-' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+function skip(sec) {
+  const r = range(); if (!r) return;
+  v.currentTime = clamp(v.currentTime + sec, r[0], playMode === 'rec' ? r[1] - 0.5 : r[1] - 1);
+}
+let dragging = false;
+setInterval(() => {
+  const r = range();
+  if (r) {
+    const b = behindLive();
+    if (playMode === 'rec') { $('#behind').textContent = fmtHMS(v.currentTime) + ' / ' + fmtHMS(r[1]); $('#behind').className = ''; }
+    else { $('#behind').textContent = b < 8 ? 'LIVE' : fmtBehind(b); $('#behind').className = b < 8 ? 'live' : ''; }
+    if (!dragging) $('#seek').value = r[1] > r[0] ? 1000 * (v.currentTime - r[0]) / (r[1] - r[0]) : 1000;
+  }
+  if (!v.paused || v.readyState > 2) msg.style.display = 'none';
+}, 500);
+$('#seek').addEventListener('input', () => dragging = true);
+$('#seek').addEventListener('change', e => {
+  const r = range(); if (r) v.currentTime = r[0] + (r[1] - r[0]) * e.target.value / 1000;
+  dragging = false;
+});
+v.addEventListener('pause', () => $('#pauseicon').classList.toggle('on', inPlaybackView() && !v.ended));
+v.addEventListener('play', () => $('#pauseicon').classList.remove('on'));
+
+// ---- bar buttons ----
+$('#m5').onclick = () => skip(-300);
+$('#back').onclick = () => skip(-15);
+$('#fwd').onclick = () => skip(30);
+$('#p5').onclick = () => skip(300);
+$('#pp').onclick = () => { v.muted = false; if (mainRecovery) mainRecovery.wantsPlay = v.paused; return v.paused ? tryPlay(v) : v.pause(); };
+$('#stop').onclick = stopPlayback;
+$('#golive').onclick = () => { v.muted = false; seekLive(); if (mainRecovery) mainRecovery.wantsPlay = true; tryPlay(v); };
+$('#rec').onclick = recToggle;
+$('#mvbtn').onclick = mvEnter;
+$('#bguide').onclick = openGuide;
+$('#view-switch').onclick = () => setViewMode(viewMode === 'theater' ? 'fullscreen' : 'theater');
+
+// ---- captions: semantic choices scoped to the current source, never browser list positions ----
+const captionPending = new WeakSet();
+const captionDeclarations = new WeakMap();
+function ccHasCues(t) {
+  const mode = t.mode;
+  if (mode === 'disabled') t.mode = 'hidden';
+  const result = !!t.cues?.length;
+  t.mode = mode;
+  return result;
+}
+function ccTracks(el = v) {
+  if (captionPending.has(el)) return [];
+  const h = qualityPlayers.get(el)?.hls || (el === v ? hls : MV.wins.find(w => w.video === el)?.hls);
+  const announced = h?.subtitleTracks || [];
+  // addTextTrack entries survive load()/destroy(). Reset clears their cues; only
+  // current cues or a current subtitle declaration make an entry selectable.
+  return [...el.textTracks].filter(t => (t.kind === 'captions' || t.kind === 'subtitles') &&
+    (ccHasCues(t) || announced.some(a => a.name === t.label && (a.lang || '') === t.language)));
+}
+function ccChoice() { return lget('captionChoice') || (Number(lget('ccIdx') ?? -1) >= 0 ? 'auto' : 'off'); }
+function ccService(t) { return t._captionService || [1, 2, 3, 4].find(i => t['textTrack' + i]) || (/^CC([1-4])$/.exec(t.label)?.[1]); }
+function ccKey(t) { return JSON.stringify([t.language || '', ccService(t) ? 'CC' + ccService(t) : '', t.label || '']); }
+function ccLabel(t) {
+  let language = '';
+  if (t.language && !['und', 'zxx'].includes(t.language)) {
+    try { language = new Intl.DisplayNames(['en'], {type: 'language'}).of(t.language); } catch (_) { language = t.language; }
+  }
+  const service = ccService(t) ? 'CC' + ccService(t) : '';
+  const label = t.label && t.label !== language && t.label !== service ? t.label : '';
+  return [language, label, service].filter(Boolean).join(' · ') || 'Captions';
+}
+function ccName(choice) { return choice === 'off' ? 'Off' : choice === 'auto' ? 'Automatic' : 'Selected track'; }
+function ccShow(el, choice) {
+  const tracks = ccTracks(el);
+  let selected = choice === 'auto' ? tracks.find(t => t.language && /^(en|eng)(-|$)/i.test(t.language)) || tracks[0] :
+    tracks.find(t => ccKey(t) === choice);
+  if (choice === 'off' || captionPending.has(el)) selected = null;
+  for (const t of el.textTracks) if (t.kind === 'captions' || t.kind === 'subtitles') t.mode = t === selected ? 'showing' : 'disabled';
+  return selected;
+}
+function ccReset(el) {
+  captionDeclarations.delete(el);
+  for (const t of el.textTracks) {
+    t.mode = 'hidden';
+    const cues = [...(t.cues || [])];
+    t.mode = 'disabled';
+    for (const cue of cues) { try { t.removeCue(cue); } catch (_) {} }
+  }
+}
+v.addEventListener('emptied', () => ccReset(v));
+function ccApply() {
+  let selected;
+  if (MV.on) MV.wins.forEach((w, i) => { const t = ccShow(w.video, w.cc); if (i === MV.sel) selected = t; });
+  else selected = ccShow(v, ccChoice());
+  const b = $('#cc'); b.textContent = 'CC'; b.classList.toggle('on', !!selected);
+  b.title = selected ? 'Captions: ' + ccLabel(selected) : 'Captions (c)';
+}
+function ccCycle() { // retained shortcut name; every entry point opens the same picker
+  const w = MV.on ? MV.wins[MV.sel] : null, video = w ? w.video : v;
+  const choice = w ? w.cc : ccChoice(), attachment = mediaAttachments.get(video);
+  const tracks = [...(captionDeclarations.get(video) || []), ...ccTracks(video)], keys = new Set();
+  const entries = [{key: 'off', label: 'Off'}, {key: 'auto', label: 'Automatic'}];
+  for (const t of tracks) { const key = ccKey(t); if (!keys.has(key)) { keys.add(key); entries.push({key, label: ccLabel(t)}); } }
+  dialog({title: 'Captions', lines: [tracks.length ? 'Choose a caption track.' : 'No caption tracks detected yet. Tracks appear when captions arrive.'],
+    buttons: entries.map(e => ({t: e.label + (choice === e.key ? ' ✓' : ''), fn: () => {
+      if (mediaAttachments.get(video) !== attachment || (w && !MV.wins.includes(w))) return;
+      if (w) w.cc = e.key; else lset('captionChoice', e.key);
+      ccApply();
+    }})).concat([{t: 'Close'}])});
+  return false;
+}
+$('#cc').onclick = ccCycle;
+v.textTracks.addEventListener('addtrack', ccApply);
+setInterval(ccApply, 1000); // captions may first appear well after a silent commercial
+
+// ---- DVR actions ----
+async function recToggle() {
+  if (playMode !== 'live' || !current) { toast('Tune a channel first'); return; }
+  const a = recordingOn(current);
+  if (a) return recControlDialog(a);
+  const [n] = nowNext(current);
+  try {
+    const r = await api('dvr/record', 'POST', {guide: current, now: true, ps: n && n.s, pe: n && n.e, t: n && n.t, st: n && n.st, d: n && n.d});
+    toast('Recording ' + r.item.title + ' until ' + fmtTime(r.item.end) + '  ·  press Rec again to extend or stop', 5000);
+    loadDvr(); setTimeout(loadDvr, 2500);
+  } catch (e) { toast(e.message, 5000); }
+}
+function recControlDialog(it) {
+  dialog({title: it.status === 'recording' ? 'Recording in progress' : 'Recording starting',
+    lines: [it.title, 'Ends ' + fmtTime(it.end)],
+    buttons: [
+      {t: 'Add 15 minutes', fn: () => extendItem(it, 15)},
+      {t: 'Add 30 minutes', fn: () => extendItem(it, 30)},
+      {t: 'Add 1 hour', fn: () => extendItem(it, 60)},
+      {t: 'Stop recording', cls: 'danger', fn: () => cancelItem(it)},
+      {t: 'Close'}]});
+}
+async function extendItem(it, min) {
+  try { const r = await api('dvr/extend/' + it.id + '?min=' + min, 'POST'); toast('Now recording until ' + fmtTime(r.item.end)); loadDvr(); }
+  catch (e) { toast(e.message, 5000); }
+}
+async function cancelItem(it) {
+  try { await api('dvr/cancel/' + it.id, 'POST'); toast(it.status === 'scheduled' ? 'Recording canceled' : 'Recording stopped'); loadDvr(); setTimeout(loadDvr, 3000); }
+  catch (e) { toast(e.message, 5000); }
+}
+async function recordProgram(g, p, post) {
+  try {
+    const r = await api('dvr/record', 'POST', {guide: g, ps: p.s, pe: p.e, t: p.t, st: p.st, d: p.d, post});
+    toast((r.existing ? 'Already scheduled: ' : 'Scheduled: ') + r.item.title + ' · ' + fmtDay(p.s) + ' ' + fmtTime(p.s));
+    loadDvr();
+  } catch (e) { toast(e.message, 5000); }
+}
+
+const seriesById = id => ((dvr.series || []).find(r => r.id === id));
+function seriesDialog(g, p) {
+  const POST = [{t: 'None', v: 0}, {t: '+5 min', v: 5}, {t: '+15 min', v: 15}, {t: '+30 min', v: 30}, {t: '+1 hour', v: 60}];
+  dialog({title: 'Record series: ' + p.t,
+    lines: ['Books matching programs automatically (about a week ahead). The same program on two channels is recorded once, from the HD channel.',
+            '"This title" matches the exact program name (add keywords to narrow it). "Keywords only" matches the title, episode and description, so one rule can catch every network\'s games.'],
+    groups: [
+      {label: 'Match', options: [{t: 'This title', v: true}, {t: 'Keywords only', v: false}]},
+      {label: 'Episodes', options: [{t: 'All airings', v: false}, {t: 'New only', v: true}], def: p.n === 1 ? 1 : 0},
+      {label: 'Channels', options: [{t: 'Any channel', v: ''}, {t: 'Only ' + g, v: g}]},
+      {label: 'Extra time at end', options: POST, def: 0},
+    ],
+    input: {label: 'Keywords', placeholder: 'e.g. Harbor | Falcons, football  (needed for "Keywords only")'},
+    buttons: [{t: '● Record series', fn: (v, kw) => {
+      if (!v[0] && !(kw || '').trim()) { toast('Type the keywords to match, e.g. NFL'); return false; }
+      recordSeries(v[0] ? p.t : '', v[1], v[2], v[3], kw);
+    }}, {t: 'Cancel'}]});
+}
+async function recordSeries(title, newOnly, guide, post, kw) {
+  try {
+    const r = await api('series/add', 'POST', {title, kw, new_only: newOnly, guide, post});
+    const n = r.scan ? r.scan.added : 0;
+    toast('Series added: ' + (title || kw) + (title && kw ? ' (' + kw + ')' : '') + ' · ' + (n ? n + ' program' + (n === 1 ? '' : 's') + ' scheduled' : 'nothing upcoming yet'));
+    loadDvr();
+  } catch (e) { toast(e.message, 5000); }
+}
+function seriesDescribe(r) {
+  const bits = [r.new_only ? 'New episodes only' : 'All airings', r.guide ? 'Only ' + r.guide : 'Any channel'];
+  if (r.kwtext) bits.push('Must contain: ' + r.kwtext);
+  if (r.post) bits.push('+' + r.post + ' min');
+  return bits.join('  ·  ');
+}
+function seriesConfirmDelete(r) {
+  if (!r) return;
+  dialog({title: 'Stop recording this series?', lines: [r.title, seriesDescribe(r), 'Its scheduled recordings are removed; recordings already made are kept.'],
+    buttons: [{t: 'Stop the series', cls: 'danger', fn: async () => {
+      try { await api('series/delete/' + r.id, 'POST'); toast('Series removed: ' + r.title); } catch (e) { toast(e.message, 5000); }
+      loadDvr();
+    }}, {t: 'Keep it'}]});
+}
+function seriesAction(r) {
+  const lines = [seriesDescribe(r), (r.upcoming || 0) + ' scheduled · ' + (r.recorded || 0) + ' recorded' + (r.enabled ? '' : ' · paused')];
+  for (const x of (r.skipped || []).slice(0, 5)) lines.push('⚠ Not scheduled (' + x.why.replace(/^all \d+ tuners are already booked for recordings at that time$/, 'no free tuner') + '): ' + x.g + ' ' + fmtDay(x.s) + ' ' + fmtTime(x.s));
+  dialog({title: r.title, lines, buttons: [
+    {t: r.enabled ? 'Pause series' : 'Resume series', fn: async () => { try { await api('series/toggle/' + r.id, 'POST'); } catch (e) { toast(e.message, 5000); } loadDvr(); }},
+    {t: 'Delete series', cls: 'danger', fn: () => { seriesConfirmDelete(r); return false; }}, {t: 'Close'}]});
+}
+
+// ------------------------------------------------------------------ fullscreen + control bar
+function leaveBrowserFullscreen() {
+  if (!document.fullscreenElement) return;
+  realFs = false;
+  document.exitFullscreen().catch(() => {});
+}
+function setViewMode(next, savePreference = true) {
+  const changed = viewMode !== next;
+  viewMode = next;
+  if (savePreference && (next === 'theater' || next === 'fullscreen')) {
+    playbackView = next;
+    lset('webPlaybackView', next);
+  }
+  const watching = inPlaybackView();
+  const fullscreen = next === 'fullscreen';
+  document.body.classList.toggle('playback-view', watching);
+  document.body.classList.toggle('fs', fullscreen);
+  document.body.classList.toggle('theater', next === 'theater');
+  $('#view-switch').textContent = fullscreen ? 'Theater Mode' : 'Fullscreen';
+  if (watching) setNavigation(false, false);
+  if (fullscreen) {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
+  } else leaveBrowserFullscreen();
+  if (watching) {
+    if (MV.on && changed) mvShowInfo();
+    syncPreview();
+    if (!MV.on) { mainLayer.barSel = 'pp'; mainLayer.barRow = 'controls'; showBar(); }
+  } else {
+    hideBar();
+    refreshGuide();
+    if (changed && topLayer() === guideLayer) $('#gbody').focus({preventScroll: true});
+  }
+  $('#pauseicon').classList.toggle('on', watching && v.paused && v.readyState > 0);
+  drawFocus();
+}
+document.addEventListener('fullscreenchange', () => {
+  if (document.fullscreenElement) {
+    realFs = true;
+    if (viewMode !== 'fullscreen') leaveBrowserFullscreen();
+  } else if (realFs) {
+    realFs = false;
+    if (MV.zoom) mvUnzoom();
+    else if (viewMode === 'fullscreen' && playMode === 'live') openGuide();
+  }
+});
+function showBar() {
+  drawRecent();
+  document.body.classList.add('bar');
+  clearTimeout(barT); barT = setTimeout(hideBar, 5000);
+  drawFocus();
+  updateCommercialPrompt();
+}
+function hideBar() {
+  clearTimeout(barT); document.body.classList.remove('bar');
+  mainLayer.barRow = 'controls';
+  if ($('#ctl').contains(document.activeElement)) document.activeElement.blur();
+  drawFocus();
+  updateCommercialPrompt();
+}
+const barShown = () => document.body.classList.contains('bar');
+v.addEventListener('click', () => {
+  if (!inPlaybackView() || MV.on) return;
+  v.muted = false;
+  barShown() ? hideBar() : showBar();
+});
+v.addEventListener('dblclick', () => { if (playMode === 'live') { if (inPlaybackView()) openGuide(); else if (current) closeGuide(); } });
+$('#ctl').addEventListener('click', () => { if (inPlaybackView()) showBar(); });
+
+function zap(d) {
+  if (playMode !== 'live') return;
+  const arr = visible(''); if (!arr.length) return;
+  let i = arr.findIndex(c => c.guide === current);
+  i = i < 0 ? 0 : (i + d + arr.length) % arr.length;
+  tune(arr[i].guide); if (inPlaybackView()) showBar();
+}
+
+// ------------------------------------------------------------------ layers (key handling)
+const layers = [];
+function pushLayer(l) { if (!layers.includes(l)) layers.push(l); if (l.show) l.show(); updateCommercialPrompt(); }
+function popLayer(l) {
+  const i = layers.indexOf(l); if (i < 0) return;
+  layers.splice(i, 1); if (l.hide) l.hide();
+  if (topLayer() === mainLayer) drawFocus();
+  updateCommercialPrompt();
+}
+function topLayer() {
+  return layers[layers.length - 1] || (inPlaybackView() ? (MV.on ? mvLayer : mainLayer) : guideLayer);
+}
+
+function keyName(e) {
+  const k = e.key, c = e.keyCode;
+  if (k === 'ArrowUp') return 'up'; if (k === 'ArrowDown') return 'down';
+  if (k === 'ArrowLeft') return 'left'; if (k === 'ArrowRight') return 'right';
+  if (k === 'Enter' || k === 'NumpadEnter' || c === 23) return 'ok';
+  if (k === 'Escape' || k === 'BrowserBack' || k === 'GoBack' || c === 4 || c === 461 || c === 10009) return 'back';
+  if (k === 'ChannelUp' || c === 427 || k === 'PageUp') return 'chup';
+  if (k === 'ChannelDown' || c === 428 || k === 'PageDown') return 'chdown';
+  return null;
+}
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = keyName(e);
+  if (e.target.matches?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])') || e.target.isContentEditable) {
+    const L = topLayer();
+    if (L.inputKey && L.inputKey(e, k)) e.preventDefault();
+    return;
+  }
+  if (e.key === 'MediaStop') {
+    stopPlayback();
+    e.preventDefault(); return;
+  }
+  if (e.key === 'Backspace') { if (handleBack()) e.preventDefault(); return; }
+  if (k === 'back') { if (handleBack()) e.preventDefault(); return; }
+  const L = topLayer();
+  if (k === 'ok' && (L === guideLayer || L === recsLayer && e.target.closest?.('#recs') ||
+      L === mainLayer && e.target.closest?.('#recent-row, #recent-button') ||
+      L === mvLayer && e.target.closest?.('#mv-zoom-controls')) && e.target.closest?.('button:not(.gcell)')) {
+    if (!e.repeat) e.target.click();
+    e.preventDefault(); return;
+  }
+  if (recoveryKey(e, k)) { e.preventDefault(); return; }
+  if (L.key && L.key(e, k)) e.preventDefault();
+});
+document.addEventListener('keyup', e => { const L = topLayer(); if (L.keyup) L.keyup(e, keyName(e)); });
+function recoveryKey(e, k) {
+  const L = topLayer(), tile = L === mvLayer ? (MV.zoom || MV.wins[MV.sel]) : null;
+  const owner = tile ? tile.recovery : (L === mainLayer ? mainRecovery : null);
+  if (!owner || owner.overlay.el.hidden) return false;
+  const el = owner.overlay.el, buttons = [...el.querySelectorAll('button')].filter(b => !b.hidden);
+  if (k === 'left' || k === 'right') {
+    if (tile && !el.contains(document.activeElement)) return false;
+    const i = buttons.indexOf(document.activeElement);
+    buttons[i < 0 ? 0 : (i + (k === 'right' ? 1 : buttons.length - 1)) % buttons.length].focus();
+    return true;
+  }
+  if (k === 'ok') {
+    if (e.repeat) return true;
+    if (tile && !el.contains(document.activeElement)) { buttons[0].focus(); return true; }
+    (buttons.find(b => b === document.activeElement) || buttons[0]).click(); return true;
+  }
+  if ((k === 'up' || k === 'down') && el.contains(document.activeElement)) document.activeElement.blur();
+  return false;
+}
+function handleBack() {
+  const L = topLayer();
+  return L.back ? !!L.back() : false;
+}
+// the TV remote's Back button arrives as browser history navigation in many TV browsers
+try {
+  history.replaceState({b: 0}, '');
+  history.pushState({b: 1}, '');
+  window.addEventListener('popstate', () => { if (handleBack()) history.pushState({b: 1}, ''); else history.back(); });
+} catch (e) {}
+
+// ------------------------------------------------------------------ main layer
+const mainLayer = {
+  barSel: 'pp',
+  barRow: 'controls', recentSel: 0,
+  recentItems() { return $$('#recent-row button, #recent-button').filter(b => b.offsetParent !== null); },
+  barItems() { return $$('#btns button:not(#recent-button)').filter(b => b.offsetParent !== null); },
+  barEl() {
+    if (this.barRow === 'recent') {
+      const recent = this.recentItems();
+      if (recent.length) return recent[clamp(this.recentSel, 0, recent.length - 1)];
+      this.barRow = 'controls';
+    }
+    const a = this.barItems(); return a.find(b => b.id === this.barSel) || a.find(b => b.id === 'pp') || a[0];
+  },
+  moveBar(d) {
+    const selected = this.barEl(), a = this.barRow === 'recent' ? this.recentItems() : this.barItems();
+    const i = clamp(a.indexOf(selected) + d, 0, a.length - 1);
+    if (this.barRow === 'recent') this.recentSel = i; else this.barSel = a[i].id;
+    if (inPlaybackView()) showBar(); drawFocus();
+  },
+  key(e, k) {
+    if (e.key === ' ') { $('#pp').click(); if (inPlaybackView()) showBar(); return true; }
+    if (e.key === 'MediaPlayPause' || e.key === 'MediaPlay' || e.key === 'MediaPause') { $('#pp').click(); return true; }
+    if (e.key === 'MediaRewind' || e.key === 'j') { skip(-15); return true; }
+    if (e.key === 'MediaFastForward' || e.key === 'l') { skip(30); return true; }
+    if (e.key === 'f' && playMode === 'live') { openGuide(); return true; }
+    if (e.key === 'c') { ccCycle(); return true; }
+    if (e.key === 'r') { recToggle(); return true; }
+    if (e.key === 'g' && playMode === 'live') { openGuide(); return true; }
+    if (e.key === 'm') { mvEnter(); return true; }
+    if (k === 'chup') { zap(1); return true; }
+    if (k === 'chdown') { zap(-1); return true; }
+    if (!k) return false;
+    if (!barShown()) {
+      if (k === 'left' || k === 'right') { if (!e.repeat) commercialAction(k === 'right'); return true; }
+      this.barSel = 'pp'; this.barRow = 'controls'; showBar();
+      this.barEl()?.focus({preventScroll:true});
+      return true;
+    }
+    showBar();
+    if (k === 'left') this.moveBar(-1);
+    else if (k === 'right') this.moveBar(1);
+    else if (k === 'ok') this.barEl().click();
+    else if (k === 'up') this.barRow = 'controls';
+    else if (k === 'down') {
+      if (this.barRow === 'controls' && playMode === 'live' && this.recentItems().length) { this.barRow = 'recent'; this.recentSel = 0; }
+      else { hideBar(); return true; }
+    }
+    if (['left','right','up','down'].includes(k)) { drawFocus(); this.barEl()?.focus({preventScroll:true}); }
+    return true;
+  },
+  back() {
+    if (MV.on) return false;
+    if (playMode === 'rec') {
+      if (inPlaybackView() && barShown()) { hideBar(); return true; }
+      exitRec(true); return true;
+    }
+    if (viewMode === 'theater') { openGuide(); return true; }
+    openGuide(); return true;
+  },
+};
+function drawFocus() {
+  if (topLayer() !== mainLayer) return;
+  $$('.fx').forEach(e => e.classList.remove('fx'));
+  if (barShown()) mainLayer.barEl()?.classList.add('fx');
+}
+
+// ------------------------------------------------------------------ dialogs
+const dlgLayer = {
+  items: [], idx: 0, opt: null,
+  show() { $('#dlg').style.display = 'flex'; },
+  hide() {
+    clearTimeout(this.idleT); $('#dlg').classList.remove('bottom-sheet');
+    $('#dlg').style.display = 'none';
+    this.returnFocus?.();
+    this.returnFocus = null;
+  },
+  arm() { clearTimeout(this.idleT); if (this.opt && this.opt.timeout) this.idleT = setTimeout(() => this.close(), this.opt.timeout); },
+  focus() {
+    $$('#dbox .fx').forEach(e => e.classList.remove('fx'));
+    const it = this.items[this.idx];
+    if (it) {
+      it.el.classList.add('fx');
+      if (this.opt.focusButtons && it.type === 'btn') it.el.focus();
+    }
+  },
+  close() { popLayer(this); if (this.opt && this.opt.onClose) this.opt.onClose(); },
+  activate(it) {
+    if (it.type !== 'btn') return;
+    const r = it.b.fn ? it.b.fn() : undefined;
+    if (r !== false) popLayer(this);
+  },
+  key(e, k) {
+    this.arm();
+    if (e.key === 'Tab' && this.opt.focusButtons) {
+      const first = 0, last = this.items.length - 1;
+      if (this.idx !== (e.shiftKey ? first : last)) return false;
+      this.idx = e.shiftKey ? last : first;
+      this.focus();
+      return true;
+    }
+    const it = this.items[this.idx];
+    if (k === 'up') this.idx = clamp(this.idx - 1, 0, this.items.length - 1);
+    else if (k === 'down') this.idx = clamp(this.idx + 1, 0, this.items.length - 1);
+    else if ((k === 'left' || k === 'right') && it && it.type === 'chips') it.set(clamp(it.i + (k === 'left' ? -1 : 1), 0, it.o.length - 1));
+    else if (k === 'ok' && it && !e.repeat) this.activate(it);
+    if (topLayer() !== this) return true;
+    this.focus();
+    const now = this.items[this.idx]; if (now && now.type === 'input') now.el.focus();
+    return true;
+  },
+  inputKey(e, k) {         // typing in the dialog's text box: up/down/OK leave it, Back closes the dialog
+    if (k === 'back') { e.target.blur(); this.close(); return true; }
+    if (k === 'up' || k === 'down' || k === 'ok') {
+      e.target.blur(); this.idx = clamp(this.idx + (k === 'up' ? -1 : 1), 0, this.items.length - 1); this.focus(); return true;
+    }
+    return false;
+  },
+  back() { this.close(); return true; },
+};
+$('#dlg').addEventListener('click', e => { if (e.target === $('#dlg')) dlgLayer.close(); });
+// {title, lines:[], desc, chips:{label, options:[{t,v}], def}  or  groups:[chips...]  (fn then gets an array), input:{label, placeholder, value}, buttons:[{t, cls, fn(chipValue|values[], text)}]};
+// fn returns false to keep the dialog open (use it when fn opens another dialog)
+function dialog(opt) {
+  const box = $('#dbox'); box.innerHTML = '';
+  if (!layers.includes(dlgLayer)) dlgLayer.returnFocus = opt.returnFocus;
+  dlgLayer.opt = opt; dlgLayer.items = []; dlgLayer.idx = 0;
+  const heading = mk('h2', null, opt.title);
+  heading.id = 'dialog-title';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-labelledby', heading.id);
+  box.appendChild(heading);
+  (opt.lines || []).forEach(l => box.appendChild(mk('div', 'dl', l)));
+  if (opt.desc) box.appendChild(mk('div', 'dl desc', opt.desc));
+  const groups = opt.groups || (opt.chips ? [opt.chips] : []);       // option rows; opt.chips = the single-row form (fn gets its value)
+  const chipItems = groups.map(gr => {
+    const row = mk('div', 'chips'); row.appendChild(mk('label', null, gr.label));
+    let it = null;
+    const cs = gr.options.map((o, i) => { const b = mk('button', null, o.t); b.onclick = () => { it.set(i); dlgLayer.idx = dlgLayer.items.indexOf(it); dlgLayer.focus(); }; row.appendChild(b); return b; });
+    it = {type: 'chips', el: row, o: gr.options, i: 0, set(i) { this.i = i; cs.forEach((b, j) => b.classList.toggle('on', j === i)); }, get value() { return this.o[this.i].v; }};
+    it.set(gr.def || 0); box.appendChild(row); dlgLayer.items.push(it);
+    return it;
+  });
+  let inp = null;
+  if (opt.input) {
+    const row = mk('div', 'chips'); row.appendChild(mk('label', null, opt.input.label));
+    const el = document.createElement('input'); el.placeholder = opt.input.placeholder || ''; el.value = opt.input.value || ''; el.autocomplete = 'off';
+    row.appendChild(el); box.appendChild(row);
+    inp = {type: 'input', el, get value() { return el.value; }};
+    dlgLayer.items.push(inp);
+    el.addEventListener('focus', () => { dlgLayer.idx = dlgLayer.items.indexOf(inp); dlgLayer.focus(); });
+  }
+  const values = () => opt.groups ? chipItems.map(c => c.value) : (chipItems[0] ? chipItems[0].value : undefined);
+  const bw = mk('div', 'btns');
+  for (const b of opt.buttons) {
+    const el = mk('button', b.cls || '', b.t);
+    if (b.icon) el.prepend(b.icon);
+    if (b.pressed !== undefined) el.setAttribute('aria-pressed', String(b.pressed));
+    const it = {type: 'btn', el, b: {t: b.t, fn: b.fn ? () => b.fn(values(), inp ? inp.value : undefined) : null}};
+    el.onclick = e => { e.stopPropagation(); dlgLayer.activate(it); };
+    if (opt.focusButtons) el.onfocus = () => {
+      const idx = dlgLayer.items.indexOf(it);
+      if (idx !== dlgLayer.idx) { dlgLayer.idx = idx; dlgLayer.focus(); }
+    };
+    bw.appendChild(el); dlgLayer.items.push(it);
+  }
+  box.appendChild(bw);
+  pushLayer(dlgLayer);
+  dlgLayer.idx = dlgLayer.items.findIndex(i => i.type === 'btn');   // start on the first button
+  dlgLayer.focus(); dlgLayer.arm();
+}
+$('#dlg').addEventListener('click', e => { if (e.target.id === 'dlg') dlgLayer.close(); });
+
+// ------------------------------------------------------------------ unified guide
+const HALF = 1800, WIN = 12 * HALF;
+const floorHalf = t => Math.floor(t / HALF) * HALF;
+let guideStart = floorHalf(Date.now() / 1000);
+let guideHalf = guideStart;
+function advanceGuideTime() {
+  const now = Date.now() / 1000, half = floorHalf(now);
+  if (half === guideHalf) return;
+  guideHalf = half;
+  guideStart = half;
+  G.ct = now;
+  $('#gbody').scrollLeft = 0;
+  guideFixCursor();
+  refreshGuide();
+  updateNow();
+}
+const G = {ch: null, prog: null, ct: Date.now() / 1000, cells: {}, labs: {}, pick: null, returnView: null};
+let gtype = '';       // guide Type filter ('' = off); the server tags each program with a type code in p.c
+const GTYPES = [['movie', 'Movies'], ['sports', 'Sports'], ['news', 'News'], ['kids', 'Kids'], ['reality', 'Reality'],
+                ['comedy', 'Comedy'], ['docs', 'Documentary'], ['drama', 'Drama'], ['talk', 'Talk & variety']];
+let gtypeSet = new Set();   // channels that had the type in the time window shown when it was picked; stays fixed while you scroll
+function guideVisibleTimes() {
+  const body = $('#gbody'), track = $('#gruler');
+  const secondsPerPixel = WIN / (track.offsetWidth || 1);
+  const start = guideStart + body.scrollLeft * secondsPerPixel;
+  const end = Math.min(guideStart + WIN, start + guideViewportSpan());
+  return [start, end];
+}
+function guideViewportSpan() {
+  const track = $('#gruler');
+  return clamp(WIN * ($('#gbody').clientWidth - track.previousElementSibling.offsetWidth) / (track.offsetWidth || 1), 0, WIN);
+}
+function typeChannels(code) {
+  const [start, end] = guideVisibleTimes();
+  return new Set(visible('').filter(c => (guideData[c.guide] || []).some(p => p.c === code && p.e > start && p.s < end)).map(c => c.guide));
+}
+const guideRows = () => visible('').filter(c => !gtype || gtypeSet.has(c.guide));
+const guideOwn = () => MV.on ? MV.wins[MV.sel]?.guide : current;
+function guideTypeSync() {
+  const b = $('#gtype'); b.classList.toggle('on', !!gtype);
+  b.textContent = gtype ? 'Type: ' + (GTYPES.find(x => x[0] === gtype) || ['', gtype])[1] : 'Type';
+  $$('#side .mb').forEach(x => {
+    x.classList.toggle('on', x.dataset.mode === mode);
+    x.setAttribute('aria-pressed', String(x.dataset.mode === mode));
+  });
+}
+function guideTypePress() {
+  if (gtype) { gtype = ''; gtypeSet = new Set(); guideTypeSync(); guideFixCursor(); drawGuide(); return; }
+  dialog({title: 'Show only…', lines: ['Channels with that type in the time shown now. Press Type again to show everything.'],
+    buttons: GTYPES.map(([code, name]) => {
+      const set = typeChannels(code), n = set.size;
+      return {t: name + '  (' + n + ' ch)', cls: 'ty-' + code, fn: () => {
+        if (!n) { toast('No ' + name + ' programs in the time shown'); return; }
+        gtype = code; gtypeSet = set; guideTypeSync(); guideFixCursor(); drawGuide();
+      }};
+    }).concat([{t: 'Cancel'}])});
+}
+function progCovering(g, t) {
+  const programs = (guideData[g] || []).filter(p => p.e > guideStart && p.s < guideStart + WIN);
+  return programs.find(p => p.s <= t && p.e > t) || programs.find(p => p.e > t) || programs.at(-1);
+}
+function guideFixCursor(preserve = false) {
+  const rows = guideRows();
+  if (!rows.length) { G.ch = null; G.prog = null; return; }
+  if (!rows.some(c => c.guide === G.ch)) G.ch = rows[0].guide;
+  const selected = preserve && (guideData[G.ch] || []).find(p => p.s === G.prog?.s && p.e > guideStart && p.s < guideStart + WIN);
+  G.prog = selected || progCovering(G.ch, G.ct);
+}
+function openGuide() { guideOpen(null); }
+function guideOpen(pick, startAt = null) {
+  const entering = inPlaybackView();
+  if (entering) G.returnView = viewMode;
+  G.pick = pick && {...pick, view: inPlaybackView() ? viewMode : playbackView};
+  if (entering || pick || startAt) {
+    guideStart = floorHalf(Date.now() / 1000);
+    G.ct = Date.now() / 1000;
+    G.ch = startAt || guideOwn();
+    guideFixCursor();
+  }
+  setViewMode('guide');
+  if (entering || pick || startAt) {
+    $('#gbody').scrollLeft = 0;
+    $('#gbody').focus({preventScroll: true});
+    guideFocus('row');
+  }
+}
+function guidePick(g) {
+  const pick = G.pick;
+  G.pick = null;
+  setViewMode(pick.view);
+  pick.fn(g);
+}
+function closeGuide(next = G.pick?.view || G.returnView || playbackView) {
+  const cancelEmpty = G.pick && MV.on && !MV.wins.length;
+  G.pick = null;
+  if (cancelEmpty) mvExit(false);
+  else if (current || MV.on || playMode === 'rec') setViewMode(next, false);
+}
+function viewingOwner() {
+  return MV.on ? MV.wins[MV.sel]?.recovery : mainRecovery;
+}
+function resumeViewing() {
+  const owner = G.pick ? null : viewingOwner();
+  closeGuide();
+  if (owner?.policy.state === 'FAILED') owner.retry();
+}
+function watchChannel(g) {
+  if (G.pick) { guidePick(g); return; }
+  if (MV.on) {
+    const active = MV.wins[MV.sel];
+    closeGuide();
+    if (active?.guide === g && active.recovery?.policy.state === 'FAILED') active.recovery.retry();
+    else if (active?.guide === g && !active.recovery && !active.changing) {
+      active.dead = false;
+      mvStartWin(active);
+    } else if (active) mvChange(active, g);
+    else mvAdd(g);
+    return;
+  }
+  if (g === current && mainRecovery?.active) { resumeViewing(); return; }
+  setViewMode(playbackView);
+  tune(g);
+}
+function syncViewingAction() {
+  $('#nav-resume').hidden = !(MV.on ? MV.wins.some(w => w.recovery?.active) : mainRecovery?.active || playMode === 'rec');
+  $('#nav-multiview').textContent = !MV.on ? 'Start Multiview' : inPlaybackView() ? 'Exit Multiview' : 'Resume Multiview';
+}
+function syncPreview() {
+  const preview = MV.on && !inPlaybackView();
+  document.body.classList.toggle('mv-preview', preview);
+  MV.wins.forEach((w, i) => {
+    w.el.inert = preview && i !== MV.sel;
+  });
+  syncViewingAction();
+
+}
+function refreshGuide() {
+  syncPreview();
+  if (!inPlaybackView()) drawGuide(true);
+}
+function drawGuideTime() {
+  const start = floorHalf(guideVisibleTimes()[0]);
+  const label = fmtDay(start) + ' · ' + fmtTime(start);
+  if ($('#gtime').textContent !== label) $('#gtime').textContent = label;
+}
+// Only a deliberate selection jump (such as Search) should bring a row into view.
+function drawGuide(preserveScroll = false) {
+  const gb = $('#gbody'), keepTop = gb.scrollTop, keepLeft = gb.scrollLeft;
+  const focused = document.activeElement?.closest('#grows button');
+  const end = guideStart + WIN, now = Date.now() / 1000;
+  $('#guide-title').textContent = G.pick ? (G.pick.guide ? 'Change channel' : 'Add screen') : 'TV Guide';
+  $('#guide-filter').textContent = gtype ? GTYPES.find(([code]) => code === gtype)[1] : $('#side .mb.on')?.textContent || 'All Channels';
+  gb.style.setProperty('--now-display', now >= guideStart && now < end ? 'block' : 'none');
+  gb.style.setProperty('--now-left', 100 * (now - guideStart) / WIN + '%');
+  const ruler = $('#gruler'); ruler.innerHTML = '';
+  for (let t = guideStart; t < end; t += HALF) {
+    const d = mk('div', null, fmtTime(t)); d.style.left = (100 * (t - guideStart) / WIN) + '%'; ruler.appendChild(d);
+  }
+  const rows = $('#grows'); rows.innerHTML = ''; G.cells = {}; G.labs = {};
+  const own = guideOwn();
+  for (const c of guideRows()) {
+    const row = mk('div', 'grow' + (c.guide === own ? ' cur' : '')), lab = mk('button', 'glabel');
+    row.dataset.g = c.guide;
+    const logo = channelLogo(c); if (logo) lab.appendChild(logo);
+    const channelText = mk('span', 'channel-text');
+    channelText.append(mk('b', null, c.guide), document.createTextNode(' '), mk('span', 'callsign', c.name));
+    lab.appendChild(channelText);
+    lab.title = c.guide + ' ' + c.name;
+    lab.tabIndex = -1;
+    lab.setAttribute('aria-label', (G.pick ? 'Choose ' : 'Watch ') + lab.title);
+    G.labs[c.guide] = lab;
+    lab.onclick = () => watchChannel(c.guide);
+    const track = mk('div', 'gtrack');
+    for (const p of guideData[c.guide] || []) {
+      if (p.s >= end) break;
+      if (p.e <= guideStart || p.e <= p.s) continue;
+      const s0 = Math.max(p.s, guideStart), e0 = Math.min(p.e, end);
+      const airing = p.s <= now && p.e > now;
+      const cell = mk('button', 'gcell' + (p.c ? ' t-' + p.c : '') + (gtype && p.c !== gtype ? ' dim' : '') + (airing ? ' now' : '') + (airing && c.guide === own ? ' playing' : ''));
+      const it = activeFor(c.guide, p.s);
+      if (it) { cell.classList.add('rec'); cell.appendChild(mk('span', 'rd' + (isActive(it) ? '' : ' sched'))); }
+      cell.appendChild(mk('span', 'tx', p.t));
+      cell.style.left = (100 * (s0 - guideStart) / WIN) + '%';
+      cell.style.width = (100 * (e0 - s0) / WIN) + '%';
+      cell.title = p.t + (p.st ? ' — ' + p.st : '') + '\n' + fmtTime(p.s) + '–' + fmtTime(p.e) + (p.d ? '\n\n' + p.d : '');
+      cell.dataset.start = p.s;
+      cell.tabIndex = -1;
+      cell.onfocus = () => {
+        G.ch = c.guide; G.prog = p; G.ct = Math.max(p.s, guideStart); guideFocus();
+      };
+      cell.onclick = cell.onfocus;
+      track.appendChild(cell);
+      G.cells[c.guide + '|' + p.s] = cell;
+    }
+    row.appendChild(lab); row.appendChild(track); rows.appendChild(row);
+  }
+  if (!rows.children.length) rows.appendChild(mk('p', 'empty', mode === 'fav' ? 'No matching favorites. Manage favorites on the tuner.' : channels.length ? 'No matching channels.' : 'No channels loaded.'));
+  gb.scrollTop = keepTop; gb.scrollLeft = keepLeft;
+  drawGuideTime();
+  if (focused && preserveScroll) {
+    const g = focused.closest('.grow').dataset.g;
+    const replacement = focused.dataset.start ? G.cells[g + '|' + focused.dataset.start] : G.labs[g];
+    if (replacement) {
+      replacement.onfocus = null;
+      replacement.focus({preventScroll: true});
+      if (replacement.dataset.start) replacement.onfocus = replacement.onclick;
+    } else gb.focus({preventScroll: true});
+  }
+  guideFocus(preserveScroll ? '' : 'row');
+}
+function guideFocus(scroll = '') {
+  const prev = $('#gbody .selected');
+  prev?.classList.remove('selected');
+  if (prev?.matches('.gcell')) prev.setAttribute('aria-pressed', 'false');
+  const cell = G.prog && G.cells[G.ch + '|' + G.prog.s];
+  const el = cell || G.labs[G.ch];
+  el?.classList.add('selected');
+  cell?.setAttribute('aria-pressed', 'true');
+  if (el && scroll) {
+    const gb = $('#gbody'), row = el.closest('.grow');
+    const view = gb.getBoundingClientRect(), r = row.getBoundingClientRect();
+    const top = view.top + $('#gruler').offsetHeight, bottom = view.top + gb.clientHeight;
+    if (r.top < top) gb.scrollTop -= top - r.top;
+    else if (r.bottom > bottom) gb.scrollTop += r.bottom - bottom;
+    if (scroll === 'time' && cell) {
+      const block = cell.getBoundingClientRect(), start = view.left + G.labs[G.ch].offsetWidth, end = view.left + gb.clientWidth;
+      if (block.right <= start || block.left >= end) gb.scrollLeft += block.left - start;
+    }
+  }
+  drawProgramDetails();
+}
+function guidePage(direction) {
+  const rows = guideRows(), body = $('#gbody');
+  if (!rows.length) return;
+  const height = $('#grows .grow')?.getBoundingClientRect().height || 1;
+  const page = Math.max(1, Math.floor((body.clientHeight - $('#gruler').offsetHeight) / height));
+  const current = Math.max(0, rows.findIndex(c => c.guide === G.ch));
+  const next = clamp(current + direction * page, 0, rows.length - 1);
+  G.ch = rows[next].guide;
+  G.prog = progCovering(G.ch, G.ct);
+  body.scrollTop += (next - current) * height;
+  body.focus({preventScroll: true});
+  guideFocus('row');
+}
+function drawProgramDetails() {
+  const c = channels.find(c => c.guide === G.ch), p = G.prog, now = Date.now() / 1000;
+  const it = p && activeFor(G.ch, p.s), channel = c ? c.guide + ' ' + c.name : '';
+  const meta = [channel];
+  if (p) meta.push(fmtDay(p.s) + ' · ' + fmtTime(p.s) + '–' + fmtTime(p.e));
+  const type = p && GTYPES.find(([code]) => code === p.c);
+  if (type) meta.push(type[1]);
+  if (p?.n === 1 || p?.n === 2) meta.push(p.n === 1 ? 'New' : 'Repeat');
+  $('#detail-meta').textContent = meta.filter(Boolean).join(' · ');
+  $('#detail-title').textContent = p?.t || (c ? 'No program information' : 'Select a program');
+  $('#detail-episode').textContent = p?.st || '';
+  $('#detail-description').textContent = p?.d || '';
+  $('#detail-copy').tabIndex = p?.st || p?.d ? 0 : -1;
+  $('#detail-state').textContent = it ? (it.status === 'recording' ? '● Recording now' : '○ Scheduled') : '';
+  $('#detail-watch').hidden = !c || (!!p && (p.s > now || p.e <= now));
+  const owner = viewingOwner();
+  const sameChannel = guideOwn() === G.ch && owner?.active;
+  $('#detail-watch').textContent = G.pick ? 'Choose channel' : sameChannel
+    ? (owner.policy.state === 'FAILED' ? 'Retry playback' : 'Resume viewing') : 'Watch live';
+  $('#detail-record').hidden = !p || (p.e <= now && !it);
+  $('#detail-record').textContent = it ? 'Manage recording' : 'Record';
+}
+function cancelRecordingAction(it) {
+  const t = it.status === 'recording' ? 'Stop recording' : (it.rule ? 'Cancel this episode' : 'Cancel recording');
+  return {t, cls: 'danger', fn: () => cancelItem(it)};
+}
+function programMenu(g, p) {
+  const now = Date.now() / 1000;
+  const it = activeFor(g, p.s);
+  const buttons = [];
+  if (p.s <= now && p.e > now) buttons.push({t: G.pick ? 'Choose channel' : 'Watch live', fn: () => {
+    popLayer(dlgLayer);
+    watchChannel(g);
+    return false;
+  }});
+  if (it) buttons.push(cancelRecordingAction(it));
+  else if (p.e > now) buttons.push({t: 'Record', fn: () => recordDetails(g, p)});
+  buttons.push({t: 'Cancel'});
+  dialog({title: p.t, buttons, focusButtons: true, returnFocus: () => {
+    if (topLayer() === guideLayer) $('#gbody').focus({preventScroll: true});
+  }});
+}
+function recordDetails(g, p) {
+  const now = Date.now() / 1000;
+  const it = activeFor(g, p.s);
+  if (!it && p.e <= now) { toast('That program has already ended'); return; }
+  const ch = channels.find(c => c.guide === g);
+  const lines = [g + ' ' + (ch ? ch.name : ''), fmtDay(p.s) + '  ' + fmtTime(p.s) + ' – ' + fmtTime(p.e), p.st].filter(Boolean);
+  if (it) {
+    const buttons = [];
+    if (p.s <= now && p.e > now) buttons.push({t: 'Watch now', fn: () => watchChannel(g)});
+    if (it.status === 'recording') buttons.push({t: 'Add 30 minutes', fn: () => extendItem(it, 30)});
+    buttons.push(cancelRecordingAction(it));
+    if (seriesById(it.rule)) buttons.push({t: 'Stop recording this series…', cls: 'danger', fn: () => { seriesConfirmDelete(seriesById(it.rule)); return false; }});
+    buttons.push({t: 'Close'});
+    dialog({title: p.t, lines: lines.concat(['● ' + (it.status === 'recording' ? 'Recording now' : 'Scheduled to record') + (seriesById(it.rule) ? ' (series: ' + seriesById(it.rule).title + ')' : '')]), buttons});
+  } else {
+    dialog({title: p.t, lines,
+      groups: [
+        {label: 'Match', options: [{t: 'This title', v: true}, {t: 'Keywords only', v: false}]},
+        {label: 'Episodes', options: [{t: 'All airings', v: false}, {t: 'New episodes only', v: true}], def: p.n === 1 ? 1 : 0},
+        {label: 'Channels', options: [{t: 'Any channel', v: ''}, {t: 'Only ' + g, v: g}]},
+        {label: 'Extra time at end', options: [{t: 'None', v: 0}, {t: '+5 min', v: 5}, {t: '+15 min', v: 15}, {t: '+30 min', v: 30}, {t: '+1 hour', v: 60}]},
+      ],
+      input: {label: 'Keywords (series)', placeholder: 'Optional when matching the title'},
+      buttons: [{t: 'Record This Program', fn: values => recordProgram(g, p, values[3])},
+        {t: 'Record Series', fn: (values, kw) => {
+          if (!values[0] && !(kw || '').trim()) { toast('Enter keywords'); return false; }
+          recordSeries(values[0] ? p.t : '', values[1], values[2], values[3], kw);
+        }}, {t: 'Close'}]});
+  }
+  return false;
+}
+function guideShift(seconds) {
+  const rows = guideRows();
+  let earliest = Infinity, latest = 0;
+  for (const {guide} of rows) {
+    const first = guideData[guide]?.[0];
+    if (!first) continue;
+    earliest = Math.min(earliest, floorHalf(first.s));
+    latest = Math.max(latest, guideEnds[guide]);
+  }
+  if (!latest) return;
+  const target = Math.max(earliest, floorHalf(guideVisibleTimes()[0] + seconds));
+  if (target >= latest) { guideEnd(); return; }
+
+  const visibleEnd = target + guideViewportSpan();
+  let earlier = -Infinity, later = Infinity, hasListing = false;
+  for (const {guide} of rows) {
+    for (const p of guideData[guide] || []) {
+      if (p.e <= p.s) continue;
+      if (p.s >= visibleEnd) { later = Math.min(later, floorHalf(p.s)); break; }
+      if (p.e > target) { hasListing = true; break; }
+      earlier = Math.max(earlier, floorHalf(p.e - 1));
+    }
+    if (hasListing) break;
+  }
+  // A jump into a gap advances to listings in the requested direction when available.
+  let start = target;
+  if (!hasListing) {
+    if (seconds > 0 && Number.isFinite(later)) start = later;
+    else start = Number.isFinite(earlier) ? earlier : later;
+  }
+  if (!Number.isFinite(start)) return;
+  guideStart = start;
+  G.ct = guideStart;
+  $('#gbody').scrollLeft = 0;
+  guideFixCursor(); drawGuide(true);
+}
+function guideNow() {
+  G.ct = Date.now() / 1000;
+  guideStart = floorHalf(G.ct);
+  $('#gbody').scrollLeft = 0;
+  guideFixCursor(); drawGuide(true);
+}
+function guideEnd() {
+  let latest = 0, channel;
+  for (const {guide} of guideRows()) {
+    if (guideEnds[guide] > latest) { latest = guideEnds[guide]; channel = guide; }
+  }
+  if (!latest) return;
+  const body = $('#gbody'), track = $('#gruler');
+  const span = guideViewportSpan();
+  const end = Math.ceil(latest / HALF) * HALF;
+  guideStart = clamp(floorHalf(Date.now() / 1000), end - WIN, floorHalf(latest - 1));
+  G.ct = latest - 1;
+  const selected = progCovering(G.ch, G.ct);
+  if (!selected || selected.e <= latest - span) G.ch = channel;
+  guideFixCursor(); drawGuide(true);
+  body.scrollLeft = Math.ceil((latest - span - guideStart) * track.offsetWidth / WIN);
+  guideFocus('row');
+}
+const guideRegions = ['#ghead', '#detail-actions', '.time-controls', '#gbody'];
+function guideRegionControls(index) {
+  const region = $(guideRegions[index]);
+  const buttons = index === 3 ? [] : [...region.querySelectorAll('button:not([hidden]):not(:disabled)')];
+  return buttons.length ? buttons : [region];
+}
+function focusGuideRegion(index) {
+  (index === 2 ? $('#gnow') : guideRegionControls(index)[0]).focus({preventScroll: true});
+}
+const guideLayer = {
+  key(e, k) {
+    if (e.key === '/') { setNavigation(false); openSearch(); return true; }
+    if (!$('#side').hidden) {
+      if (k !== 'up' && k !== 'down') return false;
+      const buttons = $$('#side button:not([hidden]):not(:disabled)'), i = buttons.indexOf(document.activeElement);
+      buttons[clamp(i + (k === 'up' ? -1 : 1), 0, buttons.length - 1)].focus();
+      return true;
+    }
+    if (e.key === 'f' && (current || MV.on || playMode === 'rec')) { closeGuide(); return true; }
+    if (e.key === 'm' && !G.pick) { $('#nav-multiview').click(); return true; }
+    if (e.key === 'r' && !$('#detail-record').hidden) { recordDetails(G.ch, G.prog); return true; }
+    const region = guideRegions.findIndex(selector => e.target.closest?.(selector));
+    if (region < 0 && e.target.closest?.('#gdetails, #preview')) return false;
+    if (e.key === 'Home' || e.key === 'End') {
+      if (!e.repeat) {
+        (e.key === 'Home' ? guideNow : guideEnd)();
+        if (region === 1 && !document.activeElement.closest('#detail-actions')) focusGuideRegion(1);
+      }
+      return true;
+    }
+    if (k === 'chup' || k === 'chdown') { guidePage(k === 'chup' ? -1 : 1); return true; }
+    if (region >= 0 && region < 3) {
+      if (k === 'up' || k === 'down') {
+        focusGuideRegion(clamp(region + (k === 'up' ? -1 : 1), 0, 3));
+        return true;
+      }
+      if (k === 'left' || k === 'right') {
+        const controls = guideRegionControls(region), i = controls.indexOf(e.target);
+        controls[clamp(i + (k === 'left' ? -1 : 1), 0, controls.length - 1)].focus({preventScroll: true});
+        return true;
+      }
+      return false;
+    }
+    if (k === 'up' && !G.ch) { focusGuideRegion(2); return true; }
+    if (!k || !G.ch) return false;
+    if (k === 'ok') {
+      if (e.repeat) return true;
+      if (G.prog) programMenu(G.ch, G.prog);
+      else if (!$('#detail-watch').hidden) watchChannel(G.ch);
+      return true;
+    }
+    if (k === 'left' || k === 'right') {
+      const now = Date.now() / 1000;
+      if (k === 'left' && (G.prog ? G.prog.s <= now && now < G.prog.e : G.ct <= now && guideStart <= now)) {
+        if (!e.repeat) setNavigation(true);
+        return true;
+      }
+      if (!G.prog) return true;
+      const a = guideData[G.ch] || [], i = a.findIndex(p => p.s === G.prog.s) + (k === 'left' ? -1 : 1);
+      if (i >= 0 && i < a.length) {
+        G.prog = a[i];
+        if (G.prog.e <= guideStart || G.prog.s >= guideStart + WIN) {
+          guideStart = floorHalf(G.prog.s);
+          $('#gbody').scrollLeft = 0;
+          drawGuide(true);
+        }
+        G.ct = Math.max(G.prog.s, guideStart);
+        $('#gbody').focus({preventScroll: true});
+        guideFocus('time');
+      }
+    } else if (k === 'up' || k === 'down') {
+      const rows = guideRows(), i = rows.findIndex(c => c.guide === G.ch) + (k === 'up' ? -1 : 1);
+      if (i < 0) focusGuideRegion(2);
+      else if (i < rows.length) {
+        G.ch = rows[i].guide; G.prog = progCovering(G.ch, G.ct);
+        $('#gbody').focus({preventScroll: true});
+        guideFocus('row');
+      }
+    }
+    return true;
+  },
+  back() {
+    if (!$('#side').hidden) { setNavigation(false); return true; }
+    if (G.pick || current || MV.on || playMode === 'rec') { closeGuide(); return true; }
+    return false;
+  },
+};
+function setNavigation(open, restoreFocus = true) {
+  const menu = $('#side'), changed = menu.hidden === open;
+  menu.hidden = !open;
+  $('#nav-shade').hidden = !open;
+  $('#menu-toggle').setAttribute('aria-expanded', String(open));
+  for (const id of ['#overview', '#guide-toolbar', '#gbody']) $(id).inert = open;
+  if (changed && restoreFocus) $(open ? '#nav-multiview' : '#menu-toggle').focus({preventScroll: true});
+}
+$('#menu-toggle').onclick = () => setNavigation($('#side').hidden);
+$('#nav-shade').onclick = () => setNavigation(false);
+$('#recbtn').onclick = () => { setNavigation(false); openRecs(); };
+$('#nav-resume').onclick = () => { setNavigation(false); closeGuide(); };
+$('#nav-stop').onclick = () => { setNavigation(false); stopPlayback(); };
+$('#nav-status').onclick = () => { setNavigation(false); window.open('/status.html', '_blank', 'noopener'); };
+$('#nav-exit').onclick = () => {
+  setNavigation(false);
+  if (MV.on) mvExit(false);
+  stopPlayback();
+  openGuide();
+  window.close();
+};
+$('#nav-multiview').onclick = () => {
+  setNavigation(false);
+  if (!MV.on) { if (playMode === 'rec') exitRec(false); mvEnter(); }
+  else if (inPlaybackView()) mvExit();
+  else closeGuide();
+};
+$('#detail-watch').onclick = () => watchChannel(G.ch);
+$('#detail-record').onclick = () => recordDetails(G.ch, G.prog);
+$('#gtype').onclick = () => { setNavigation(false); guideTypePress(); };
+$('#gnow').onclick = guideNow;
+$$('.time-controls [data-hours]').forEach(button => {
+  button.onclick = () => guideShift(Number(button.dataset.hours) * 3600);
+});
+$('#gbody').addEventListener('scroll', drawGuideTime, {passive: true});
+
+// ------------------------------------------------------------------ program search
+const S = {zone: 'input', i: 0, res: [], total: 0};
+function searchRun() {
+  const words = $('#sq').value.toLowerCase().split(/\s+/).filter(Boolean), now = Date.now() / 1000, out = [];
+  if (words.length) {
+    for (const c of channels) {
+      for (const p of guideData[c.guide] || []) {
+        if (p.e <= now) continue;
+        const hay = (p.t + ' ' + p.st + ' ' + p.d).toLowerCase();
+        if (words.every(w => hay.includes(w))) out.push({g: c.guide, name: c.name, p});
+      }
+    }
+    out.sort((a, b) => a.p.s - b.p.s || a.g.localeCompare(b.g, undefined, {numeric: true}));
+  }
+  S.total = out.length; S.res = out.slice(0, 200); S.i = 0; S.words = words;
+  searchDraw();
+}
+function searchDraw() {
+  const box = $('#sres'); box.innerHTML = '';
+  $('#sinfo').textContent = !S.words.length ? 'Type to search every channel\'s upcoming programs.' :
+    !S.total ? 'No upcoming programs match.' : S.total + ' upcoming program' + (S.total === 1 ? '' : 's') + (S.total > S.res.length ? ' (showing the first ' + S.res.length + ')' : '');
+  S.res.forEach((r, i) => {
+    const row = mk('div', 'sr'), ti = mk('div', 'ti', r.p.t), me = mk('div', 'me');
+    row.dataset.i = i;
+    if (r.p.st) { const st = mk('i', null, ' — ' + r.p.st); ti.appendChild(st); }
+    me.appendChild(mk('span', null, r.g + ' ' + r.name + ' · ' + fmtDay(r.p.s) + ' ' + fmtTime(r.p.s) + '–' + fmtTime(r.p.e)));
+    if (r.p.s <= Date.now() / 1000) me.appendChild(mk('span', 'badge', 'on now'));
+    const it = activeFor(r.g, r.p.s);
+    if (it) me.appendChild(mk('span', 'badge rec', it.status === 'recording' ? '● REC' : '● Scheduled'));
+    row.appendChild(ti); row.appendChild(me);
+    row.onclick = () => searchPick(i);
+    box.appendChild(row);
+  });
+  searchLayer.focus();
+}
+function searchPick(i) {
+  const r = S.res[i]; if (!r) return;
+  popLayer(searchLayer);
+  const ch = channels.find(c => c.guide === r.g);
+  if (gtype && !gtypeSet.has(r.g)) { gtype = ''; gtypeSet = new Set(); guideTypeSync(); }
+  if (ch && !inMode(ch)) setMode('all');
+  guideStart = Math.max(floorHalf(r.p.s), floorHalf(Date.now() / 1000));
+  G.ch = r.g; G.prog = r.p; G.ct = Math.max(r.p.s, guideStart);
+  $('#gbody').scrollLeft = 0;
+  drawGuide();
+  $('#gbody').focus({preventScroll: true});
+}
+let searchTimer = 0;
+const searchLayer = {
+  show() { $('#search').style.display = 'flex'; S.zone = 'input'; const q = $('#sq'); q.focus(); q.select(); searchRun(); },
+  hide() { clearTimeout(searchTimer); $('#search').style.display = 'none'; $('#sq').blur(); },
+  inputKey(e, k) {
+    if (k === 'back') { popLayer(this); return true; }
+    if (k === 'down' || k === 'ok') { if (S.res.length) { $('#sq').blur(); S.zone = 'list'; this.focus(); } return true; }
+    return false;
+  },
+  key(e, k) {
+    const n = S.res.length;
+    if (k === 'up') { if (S.i === 0) { S.zone = 'input'; $('#sq').focus(); } else S.i--; }
+    else if (k === 'down') S.i = clamp(S.i + 1, 0, Math.max(0, n - 1));
+    else if (k === 'chup') S.i = clamp(S.i - 8, 0, Math.max(0, n - 1));
+    else if (k === 'chdown') S.i = clamp(S.i + 8, 0, Math.max(0, n - 1));
+    else if (k === 'ok' && n) { searchPick(S.i); return true; }
+    this.focus(); return !!k;
+  },
+  back() { popLayer(this); return true; },
+  focus() {
+    $$('#search .fx').forEach(e => e.classList.remove('fx'));
+    if (S.zone !== 'list') return;
+    const row = $('#sres .sr[data-i="' + S.i + '"]');
+    if (row) { row.classList.add('fx'); row.scrollIntoView({block: 'nearest'}); }
+  },
+};
+function openSearch() { pushLayer(searchLayer); }
+$('#gsearch').onclick = () => { setNavigation(false); openSearch(); };
+$('#sclose').onclick = () => popLayer(searchLayer);
+$('#sq').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(searchRun, 150); });
+$('#search').addEventListener('click', e => { if (e.target.id === 'search') popLayer(searchLayer); });
+
+// ------------------------------------------------------------------ recordings
+function recordingIssue(it) {
+  return ['failed', 'missed'].includes(it.status) || (it.status === 'done' &&
+    /^(stopped early:|could not reach the tuner$|could not confirm FFmpeg exit$|ffmpeg kept failing|recording error:)/i.test((it.note || '').trim()));
+}
+const R = {tab: 'all', zone: 'list', hi: 0, id: null, sub: 'row', group: null, selecting: false, checked: new Set(), saved: new Map(), busy: false};
+const recordingTitleKey = title => (title || '').trim().replace(/\s+/gu, ' ').toLowerCase();
+const recordingTime = it => it.status === 'scheduled' ? it.start : (it.started || it.start);
+const recLocation = () => JSON.stringify([R.tab, R.group]);
+function saveRecLocation() { R.saved.set(recLocation(), {id: R.id, top: $('#rbody').scrollTop}); }
+function restoreRecLocation() { const saved = R.saved.get(recLocation()); R.id = saved?.id || null; R.restoreTop = saved?.top || 0; R.sub = 'row'; }
+function enterRecGroup(id) { R.id = id; saveRecLocation(); R.group = id; R.zone = 'list'; restoreRecLocation(); recsDraw(); }
+function leaveRecGroup() { saveRecLocation(); R.group = null; R.zone = 'list'; restoreRecLocation(); recsDraw(); }
+function toggleRecIds(ids) { if (ids.every(id => R.checked.has(id))) ids.forEach(id => R.checked.delete(id)); else ids.forEach(id => R.checked.add(id)); recsDraw(); }
+const canDeleteRecording = () => R.tab === 'rec' || R.tab === 'issues';
+function recActivate(it) {
+  if (R.selecting) toggleRecIds(it.entries ? it.entries.map(x => x.id) : [it.id]);
+  else if (it.entries) enterRecGroup(it.id);
+  else recAction(it);
+}
+function confirmSelectedRecordings() {
+  const frozen = recsLayer.entries().filter(it => R.checked.has(it.id) && it.status === 'done').map(it => it.id);
+  if (!frozen.length || R.busy || R.tab !== 'rec') return;
+  dialog({title: 'Delete ' + frozen.length + ' recordings?', lines: ['These recordings and their files will be deleted.'], buttons: [
+    {t: 'Keep recordings'}, {t: 'Delete', cls: 'danger', fn: async () => {
+      if (R.busy) return; R.busy = true;
+      let deleted = 0; const failures = [];
+      try {
+        for (const id of frozen) {
+          try {
+            const latest = await api('dvr');
+            if (!latest.items.some(it => it.id === id && it.status === 'done')) throw new Error('Recording changed or is unavailable');
+            await api('dvr/delete/' + id, 'POST'); deleted++;
+          } catch (e) { failures.push(id + ': ' + e.message); }
+        }
+      } finally {
+        R.selecting = false; R.checked.clear(); await loadDvr(); R.busy = false;
+        toast('Deleted ' + deleted + ' of ' + frozen.length + (failures.length ? '. Failed: ' + failures.join('; ') : ''), failures.length ? 12000 : 3000);
+        recsDraw();
+      }
+    }}]});
+}
+const recsLayer = {
+  show() { $('#recs').style.display = 'flex'; recsDraw(); },
+  hide() { $('#recs').style.display = 'none'; },
+  head() { return $$('#rhead button').filter(b => !b.hidden); },
+  inputKey(e, k) { if (k === 'back') return this.back(); return false; },
+  entries() {
+    const it = dvr.items;
+    if (R.tab === 'series') return (dvr.series || []).slice().sort((a, b) => a.title.localeCompare(b.title));
+    if (R.tab === 'up') return it.filter(i => i.status === 'scheduled').sort((a, b) => b.start - a.start || a.id.localeCompare(b.id));
+    const matches = R.tab === 'active' ? it.filter(i => i.status === 'recording')
+      : R.tab === 'issues' ? it.filter(recordingIssue)
+      : R.tab === 'rec' ? it.filter(i => i.status === 'done' && !recordingIssue(i)) : it;
+    return matches.slice().sort((a, b) => recordingTime(b) - recordingTime(a) || a.id.localeCompare(b.id));
+  },
+  rows() {
+    const entries = this.entries();
+    if (!['all', 'active', 'up', 'rec'].includes(R.tab)) return entries;
+    if (R.group !== null) return entries.filter(it => recordingTitleKey(it.title) === R.group);
+    const groups = new Map();
+    for (const it of entries) { const key = recordingTitleKey(it.title); if (!groups.has(key)) groups.set(key, {id:key, title:it.title.trim(), entries:[]}); groups.get(key).entries.push(it); }
+    return [...groups.values()];
+  },
+  key(e, k) {
+    if (R.zone === 'head') {
+      const n = this.head().length;
+      if (k === 'left') R.hi = clamp(R.hi - 1, 0, n - 1); else if (k === 'right') R.hi = clamp(R.hi + 1, 0, n - 1);
+      else if (k === 'down' && this.rows().length) R.zone = 'list';
+      else if (k === 'ok') { this.head()[R.hi].click(); return true; }
+    } else {
+      const rows = this.rows(); if (!rows.length) { if (k === 'up') R.zone = 'head'; recsFocus(); return true; }
+      let i = rows.findIndex(r => r.id === R.id); if (i < 0) i = 0;
+      const cur = rows[i];
+      if (k === 'up') { if (i === 0) R.zone = 'head'; else R.id = rows[i - 1].id; R.sub = 'row'; }
+      else if (k === 'down') { R.id = rows[clamp(i + 1, 0, rows.length - 1)].id; R.sub = 'row'; }
+      else if (k === 'right' || k === 'left') {      // row -> export button -> trash button
+        const subs = recSubs(cur), j = subs.indexOf(R.sub);
+        R.sub = subs[clamp(j + (k === 'right' ? 1 : -1), 0, subs.length - 1)];
+      }
+      else if (k === 'ok') {
+        if (R.tab === 'series') { R.sub === 'del' ? seriesConfirmDelete(cur) : seriesAction(cur); return true; }
+        R.sub === 'del' ? confirmDelete(cur) : R.sub === 'exp' ? exportDialog(cur) : R.sub === 'open' ? enterRecGroup(cur.id) : recActivate(cur); return true;
+      }
+    }
+    recsFocus(); return true;
+  },
+  back() { if (R.selecting) { R.selecting = false; R.checked.clear(); recsDraw(); return true; } if (R.group !== null) { leaveRecGroup(); return true; } saveRecLocation(); popLayer(this); if (!current && playMode === 'live') setViewMode('guide'); return true; },
+};
+function openRecs() { R.zone = 'list'; R.sub = 'row'; pushLayer(recsLayer); loadDvr(); }
+function recsDraw() {
+  $$('#rhead button[id^=rtab]').forEach(b => b.classList.toggle('on', b.id === 'rtab-' + R.tab));
+  const previousTop = $('#rbody').scrollTop;
+  $('#rgroupback').hidden = R.group === null;
+  $('#rselect').hidden = R.tab !== 'rec'; $('#rselect').textContent = R.selecting ? 'Done selecting' : 'Select';
+  $('#rselectall').hidden = !R.selecting || R.group === null;
+  $('#rdelete').hidden = !R.selecting; $('#rdelete').textContent = 'Delete selected (' + R.checked.size + ')';
+  $('#rdelete').disabled = R.busy || !R.checked.size;
+  const d = dvr.disk;
+  $('#rdisk').textContent = dvr.problem ? '⚠ ' + dvr.problem : (d && d.total ? fmtSize(d.free) + ' free of ' + fmtSize(d.total) : '');
+  const body = $('#rbody'); body.innerHTML = '';
+  const rows = recsLayer.rows();
+  if (!rows.some(r => r.id === R.id)) R.id = rows[0] && rows[0].id;
+  if (!rows.length) {
+    body.appendChild(mk('div', 'empty', R.tab === 'series' ? 'No series yet. Open a program in the Guide and choose "Record series…".'
+      : R.tab === 'up' ? 'Nothing scheduled. Pick a future program in the Guide to record it.'
+      : 'No recordings yet. Press Rec while watching, or pick a future program in the Guide.'));
+  }
+  for (const it of rows) {
+    const row = mk('div', 'rrow'); row.dataset.id = it.id; row.tabIndex = 0;
+    if (it.entries) {
+      const ids = it.entries.map(x => x.id), n = ids.filter(id => R.checked.has(id)).length;
+      const info = mk('div', 'info'); info.appendChild(mk('div', 'ti', it.title + ' · ' + ids.length));
+      row.appendChild(info);
+      if (R.selecting) {
+        const check = mk('input'); check.type = 'checkbox'; check.checked = n === ids.length; check.indeterminate = n > 0 && n < ids.length; check.setAttribute('aria-label', 'Select ' + it.title);
+        check.onclick = e => { e.stopPropagation(); R.id = it.id; toggleRecIds(ids); }; row.prepend(check);
+        const open = mk('button', 'open', 'Open group'); open.onclick = e => { e.stopPropagation(); enterRecGroup(it.id); }; row.appendChild(open);
+      }
+      row.onclick = () => { R.id = it.id; recActivate(it); }; body.appendChild(row); continue;
+    }
+    if (R.tab === 'series') {          // series rules instead of recordings
+      const info = mk('div', 'info'); info.appendChild(mk('div', 'ti', it.title));
+      info.appendChild(mk('div', 'me', seriesDescribe(it) + '  ·  ' + (it.upcoming || 0) + ' scheduled · ' + (it.recorded || 0) + ' recorded'));
+      row.appendChild(info);
+      if (!it.enabled) row.appendChild(mk('span', 'badge', 'Paused'));
+      if ((it.skipped || []).length) row.appendChild(mk('span', 'badge fail', '⚠ ' + it.skipped.length + ' not scheduled'));
+      const del = mk('button', 'del', '🗑'); del.title = 'Delete series';
+      del.onclick = e => { e.stopPropagation(); R.id = it.id; seriesConfirmDelete(it); };
+      row.appendChild(del);
+      row.onclick = () => { R.zone = 'list'; R.id = it.id; R.sub = 'row'; recsFocus(); seriesAction(it); };
+      body.appendChild(row);
+      continue;
+    }
+    if (R.selecting) {
+      const check = mk('input'); check.type = 'checkbox'; check.checked = R.checked.has(it.id); check.setAttribute('aria-label', 'Select ' + (it.sub || it.title));
+      check.onclick = e => { e.stopPropagation(); R.id = it.id; toggleRecIds([it.id]); }; row.appendChild(check);
+    }
+    const info = mk('div', 'info');
+    const ti = mk('div', 'ti', it.title); if (it.sub) ti.appendChild(mk('i', null, '  —  ' + it.sub)); info.appendChild(ti);
+    const when = it.status === 'scheduled' ? fmtDay(it.start) + ' ' + fmtTime(it.start) + ' – ' + fmtTime(it.end) : fmtDay(it.started || it.start) + ' ' + fmtTime(it.started || it.start);
+    const bits = [it.guide + ' ' + it.name, when];
+    if (it.status === 'done') bits.push(fmtDur(it.dur || 0), fmtSize(it.bytes || 0));
+    if (it.status === 'recording') bits.push('until ' + fmtTime(it.end), fmtSize(it.bytes || 0));
+    if (it.note) bits.push(it.note);
+    info.appendChild(mk('div', 'me', bits.join('  ·  ')));
+    if (it.status === 'done' && it.dur && it.pos > 10) { const pb = mk('div', 'pb'), f = mk('div'); f.style.width = clamp(100 * it.pos / it.dur, 0, 100) + '%'; pb.appendChild(f); info.appendChild(pb); }
+    row.appendChild(info);
+    if (R.tab === 'all') row.appendChild(mk('span', 'badge', it.status === 'done' ? (recordingIssue(it) ? 'Completed with issues' : 'Completed') : it.status));
+    if (it.status === 'recording') row.appendChild(mk('span', 'badge rec', '● REC'));
+    else if (it.status === 'scheduled') row.appendChild(mk('span', 'badge', 'Scheduled'));
+    if (it.rule && seriesById(it.rule)) row.appendChild(mk('span', 'badge ser', 'Series'));
+    else if (it.status === 'failed' || it.status === 'missed') row.appendChild(mk('span', 'badge fail', it.status === 'failed' ? 'Failed' : 'Missed'));
+    const ex = it.status === 'done' ? it.export : null;
+    if (ex) {
+      const badge = mk('span', 'badge' + (ex.state === 'failed' ? ' fail' : ''), ex.state === 'ready' ? '⬇' : ex.state === 'failed' ? 'Export failed' : ex.state === 'queued' ? 'Export queued' : 'Exporting ' + (ex.pct || 0) + '%');
+      badge.title = ex.state === 'ready' ? 'Ready to download' : exportStatus(ex); badge.setAttribute('aria-label', badge.title); row.appendChild(badge);
+    }
+    if (it.commercial?.state === 'ready') { const badge = mk('span', 'badge', '✓ Ad'); badge.title = commercialStatus(it.commercial); badge.setAttribute('aria-label', 'Commercial analysis complete'); row.appendChild(badge); }
+    row.onclick = () => { R.zone = 'list'; R.id = it.id; R.sub = 'row'; recsFocus(); recActivate(it); };
+    body.appendChild(row);
+  }
+  body.scrollTop = R.restoreTop ?? previousTop;
+  R.restoreTop = null;
+  recsFocus();
+}
+function recsFocus(focus = true) {
+  $$('#recs .fx').forEach(e => e.classList.remove('fx'));
+  if (R.zone === 'head') {
+    const b = recsLayer.head()[R.hi];
+    if (b) { b.classList.add('fx'); if (focus && topLayer() === recsLayer) b.focus({preventScroll:true}); }
+    return;
+  }
+  const row = $('#rbody .rrow[data-id="' + CSS.escape(R.id || '') + '"]');
+  if (!row) return;
+  const selected = (R.sub !== 'row' && row.querySelector('.' + R.sub)) || row;
+  selected.classList.add('fx');
+  if (focus && topLayer() === recsLayer) selected.focus({preventScroll:true});
+  row.scrollIntoView({block: 'nearest'});
+}
+$('#recs').addEventListener('focusin', e => {
+  if (topLayer() !== recsLayer) return;
+  const head = recsLayer.head().indexOf(e.target);
+  if (head >= 0) { R.zone = 'head'; R.hi = head; }
+  else {
+    const row = e.target.closest('.rrow'); if (!row) return;
+    R.zone = 'list'; R.id = row.dataset.id;
+    R.sub = ['open','del'].find(cls => e.target.classList.contains(cls)) || 'row';
+  }
+  recsFocus(false);
+});
+function recAction(it) {
+  const when = fmtDay(it.started || it.start) + '  ' + fmtTime(it.started || it.start) + ' · ' + it.guide + ' ' + it.name;
+  if (it.status === 'done') {
+    const r = resumePos(it), buttons = [];
+    if (r) buttons.push({t: '▶ Resume from ' + fmtHMS(r), fn: () => playRecording(it, false)}, {t: 'Start from the beginning', fn: () => playRecording(it, true)});
+    else buttons.push({t: '▶ Play', fn: () => playRecording(it, true)});
+    buttons.push({t: it.export?.state === 'ready' ? '⬇ Download' : ['queued','running'].includes(it.export?.state) ? 'Export progress…' : 'Export to MP4…', fn: () => { if (it.export?.state === 'ready') exportDownload(it.export); else { exportDialog(it); return false; } }},
+      {t: 'Delete', cls: 'danger', fn: () => { confirmDelete(it); return false; }}, {t: 'Close'});
+    dialog({title: it.title, lines: [when, it.sub, fmtDur(it.dur || 0) + ' · ' + fmtSize(it.bytes || 0), exportStatus(it.export), commercialStatus(it.commercial)].filter(Boolean), desc: it.desc, buttons, focusButtons:true,
+      recordingId:it.id, returnFocus: () => { recsFocus(); }});
+  } else if (it.status === 'recording') {
+    dialog({title: it.title, lines: [when, 'Recording until ' + fmtTime(it.end)], desc: it.desc, buttons: [
+      {t: '▶ Watch from the start', fn: () => playRecording(it, true)},
+      {t: 'Watch live', fn: () => { popLayer(recsLayer); setViewMode(playbackView); tune(it.guide); }},
+      {t: 'Add 30 minutes', fn: () => extendItem(it, 30)},
+      {t: 'Stop recording', cls: 'danger', fn: () => cancelItem(it)}].concat(seriesById(it.rule) ? [{t: 'Stop recording this series…', cls: 'danger', fn: () => { seriesConfirmDelete(seriesById(it.rule)); return false; }}] : [], [{t: 'Close'}])});
+  } else if (it.status === 'scheduled') {
+    dialog({title: it.title, lines: [it.guide + ' ' + it.name, fmtDay(it.start) + '  ' + fmtTime(it.start) + ' – ' + fmtTime(it.end), it.sub].filter(Boolean), desc: it.desc,
+      buttons: [{t: it.rule ? 'Cancel this episode' : 'Cancel recording', cls: 'danger', fn: () => cancelItem(it)}].concat(
+        seriesById(it.rule) ? [{t: 'Stop recording this series…', cls: 'danger', fn: () => { seriesConfirmDelete(seriesById(it.rule)); return false; }}] : [], [{t: 'Close'}])});
+  } else {
+    dialog({title: it.title, lines: [when, it.status === 'failed' ? 'Recording failed' : 'Missed', it.note].filter(Boolean),
+      buttons: [...(canDeleteRecording() ? [{t: 'Delete', cls: 'danger', fn: () => { confirmDelete(it); return false; }}] : []), {t: 'Close'}]});
+  }
+}
+const recSubs = it => it.entries ? ['row', ...(R.selecting ? ['open'] : [])] : !R.selecting && R.tab === 'series' ? ['row','del'] : ['row'];
+function exportStatus(ex) {
+  return 'Export: ' + (!ex ? 'Not exported' : ex.state === 'ready' ? 'Ready to download' : ex.state === 'running' ? 'Processing ' + (ex.pct || 0) + '%' : ex.state === 'queued' ? 'Queued' : 'Failed' + (ex.note ? ' — ' + ex.note : ''));
+}
+function commercialStatus(info) {
+  if (!info) return 'Commercial analysis: Unavailable';
+  const states = {ready:'Complete · ' + (info.marker_count || 0) + ' commercial blocks', not_analyzed:'Not analyzed', queued:'Queued', running:'Processing', paused:'Paused', failed:'Failed', cancelled:'Canceled', unavailable:'Unavailable'};
+  const retained = info.state === 'ready' && info.analysis_state && info.analysis_state !== 'ready' ? ' · Reanalysis: ' + (states[info.analysis_state] || info.analysis_state) : '';
+  return 'Commercial analysis: ' + (states[info.state] || 'Unavailable') + retained;
+}
+async function exportCall(path, it, text) {
+  try { await api('dvr/' + path + '/' + it.id, 'POST'); if (text) toast(text); } catch (e) { toast(e.message, 5000); }
+  loadDvr();
+}
+function exportDownload(ex) {
+  const a = mk('a'); a.href = ex.url; a.download = ex.name; document.body.appendChild(a); a.click(); a.remove();
+}
+function exportDialog(item) {
+  const it = dvr.items.find(i => i.id === item.id) || item, ex = it.export;
+  const lines = [it.title + (it.sub ? ' — ' + it.sub : ''), fmtDay(it.started || it.start) + ' · ' + it.guide + ' ' + it.name];
+  if (ex && ex.state === 'ready') {
+    dialog({title: 'MP4 ready', lines: lines.concat([fmtSize(ex.bytes) + ' · ' + ex.name]), buttons: [
+      {t: '⬇ Download', fn: () => exportDownload(ex)},
+      {t: 'Remove the exported file', cls: 'danger', fn: () => exportCall('export-remove', it, 'Exported file removed')},
+      {t: 'Close'}]});
+  } else if (ex && ex.state !== 'failed') {
+    dialog({title: 'Exporting…', lines: lines.concat([ex.state === 'queued' ? 'Waiting for another export to finish' : (ex.pct || 0) + '% done. You can close this; the export carries on.']), buttons: [
+      {t: 'Cancel the export', cls: 'danger', fn: () => exportCall('export-remove', it, 'Export canceled')}, {t: 'Close'}]});
+  } else {
+    dialog({title: 'Export to MP4', lines: lines.concat(ex ? ['The last try failed: ' + (ex.note || 'unknown error')] : [],
+        ['Makes one MP4 file on the server (about ' + fmtSize(it.bytes || 0) + ') that you can download. The picture is not re-encoded and the recording is not changed.']), buttons: [
+      {t: 'Export', fn: () => exportCall('export', it, 'Export started. It is listed in Recordings when ready.')}, {t: 'Close'}]});
+  }
+}
+function confirmDelete(it) {
+  if (['scheduled', 'recording'].includes(it.status)) return;
+  dialog({title: 'Delete this recording?', lines: [it.title, fmtDay(it.started || it.start) + (it.bytes ? ' · ' + fmtSize(it.bytes) : '')],
+    buttons: [{t: 'Delete', cls: 'danger', fn: async () => {
+      try { await api('dvr/delete/' + it.id, 'POST'); toast('Deleted'); } catch (e) { toast(e.message, 5000); }
+      loadDvr();
+    }}, {t: 'Keep it'}]});
+}
+$('#rselect').onclick = () => { R.selecting = !R.selecting; R.checked.clear(); recsDraw(); };
+$('#rselectall').onclick = () => toggleRecIds(recsLayer.entries().filter(it => recordingTitleKey(it.title) === R.group).map(it => it.id));
+$('#rdelete').onclick = confirmSelectedRecordings;
+$('#rgroupback').onclick = leaveRecGroup;
+$('#rclose').onclick = () => recsLayer.back();
+$('#rtab-all').onclick = () => { saveRecLocation(); R.tab = 'all'; R.group = null; R.selecting = false; R.checked.clear(); restoreRecLocation(); recsDraw(); };
+$('#rtab-active').onclick = () => { saveRecLocation(); R.tab = 'active'; R.group = null; R.selecting = false; R.checked.clear(); restoreRecLocation(); recsDraw(); };
+$('#rtab-issues').onclick = () => { saveRecLocation(); R.tab = 'issues'; R.group = null; R.selecting = false; R.checked.clear(); restoreRecLocation(); recsDraw(); };
+$('#rtab-rec').onclick = () => { saveRecLocation(); R.tab = 'rec'; R.group = null; R.selecting = false; R.checked.clear(); restoreRecLocation(); recsDraw(); };
+$('#rtab-up').onclick = () => { saveRecLocation(); R.tab = 'up'; R.group = null; R.selecting = false; R.checked.clear(); restoreRecLocation(); recsDraw(); };
+$('#rtab-series').onclick = () => { saveRecLocation(); R.tab = 'series'; R.group = null; R.selecting = false; R.checked.clear(); restoreRecLocation(); recsDraw(); };
+
+// ------------------------------------------------------------------ multiview
+let mvInfoTimer = null;
+function mvShowInfo() {
+  if (!MV.on) return;
+  clearTimeout(mvInfoTimer);
+  $('#mv').classList.remove('info-hidden');
+  drawZoomTimeshift();
+  mvInfoTimer = setTimeout(mvHideInfo, 5000);
+}
+function mvHideInfo() {
+  clearTimeout(mvInfoTimer);
+  $('#mv').classList.add('info-hidden');
+  zoomDragging = false;
+  if ($('#mv-zoom-controls').contains(document.activeElement)) document.activeElement.blur();
+  drawZoomTimeshift();
+}
+$('#mv').addEventListener('click', event => {
+  if (inPlaybackView() && (event.target === $('#mv') || event.target === $('#mvgrid'))) mvShowInfo();
+});
+function mvPaneOrder() {
+  MV.paneOrder = MV.paneOrder.filter(w => MV.wins.includes(w));
+  for (const w of MV.wins) if (!MV.paneOrder.includes(w)) MV.paneOrder.push(w);
+  return MV.paneOrder;
+}
+function mvMakePrimary(w) {
+  const order = mvPaneOrder(), index = order.indexOf(w);
+  if (index < 0) return;
+  [order[0], order[index]] = [order[index], order[0]];
+  mvLayout();
+}
+function mvFocusedArea(layout, slot, count) {
+  if (slot === 0) return layout === 'focused-bottom' ? '1 / 1 / 5 / 7' : '1 / 1 / 7 / 5';
+  const start = 4 - (count - 1) + (slot - 1) * 2;
+  return layout === 'focused-bottom' ? `5 / ${start} / 7 / ${start + 2}` : `${start} / 5 / ${start + 2} / 7`;
+}
+function mvLayoutIcon(layout) {
+  const icon = mk('span', 'layout-icon ' + layout); icon.setAttribute('aria-hidden', 'true');
+  for (let slot = 0; slot < 4; slot++) {
+    const tile = mk('i');
+    if (layout !== 'balanced') tile.style.gridArea = mvFocusedArea(layout, slot, 4);
+    icon.appendChild(tile);
+  }
+  return icon;
+}
+function mvLayoutMenu() {
+  dialog({title: 'Layout', focusButtons: true, onClose: mvShowInfo,
+    buttons: MV_LAYOUTS.map(([key, label]) => ({t: label + (MV.layout === key ? ' ✓' : ''),
+      cls: 'layout-choice', icon: mvLayoutIcon(key), pressed: MV.layout === key,
+      fn: () => {
+        MV.layout = key; lset('multiviewLayout', key);
+        if (MV.zoom) mvUnzoom();
+        if (key !== 'balanced') mvMakePrimary(MV.wins[MV.sel]); else mvLayout();
+        mvShowInfo();
+      }})).concat([{t: 'Cancel'}])});
+  dlgLayer.idx = MV_LAYOUTS.findIndex(([key]) => key === MV.layout); dlgLayer.focus();
+}
+function mvLayout() {
+  const g = $('#mvgrid'); g.className = 'n' + Math.max(1, MV.wins.length);
+  const focused = MV.layout !== 'balanced' && MV.wins.length > 1, order = mvPaneOrder();
+  g.classList.toggle('focused', focused);
+  g.classList.toggle('zoomed', !!MV.zoom);
+  MV.wins.forEach((w, i) => {
+    w.el.style.gridArea = focused ? mvFocusedArea(MV.layout, order.indexOf(w), MV.wins.length) : '';
+    const selected = i === MV.sel;
+    w.el.classList.toggle('sel', selected);
+    w.el.querySelector('.mva').textContent = selected ? '🔊 ' : '';
+    w.video.muted = !selected;
+  });
+  ccApply(); refreshGuide();
+}
+function mvWinEl(w) {
+  const el = mk('div', 'mvw');
+  w.video = document.createElement('video'); w.video.muted = true; w.video.playsInline = true;
+  const lab = mk('div', 'mvl'); lab.appendChild(mk('span', 'mva')); lab.appendChild(mk('b', null, w.guide)); lab.appendChild(document.createTextNode(' ' + w.name));
+  w.status = mk('div', 'mvs', 'Tuning…');
+  w.overlay = mk('pre', 'diagnostics-overlay'); w.overlay.hidden = true;
+  el.append(w.video, lab, w.status, w.overlay);
+  w.video.textTracks.addEventListener('addtrack', ccApply);
+  w.video.addEventListener('emptied', () => ccReset(w.video));
+  // mouse / touch: tap selects, tap again opens the menu, press and hold removes the window
+  let hold = null, fired = false;
+  el.addEventListener('pointerdown', () => { fired = false; if (!inPlaybackView()) return; mvShowInfo(); if (MV.zoom) return; hold = setTimeout(() => { fired = true; mvRemove(w); }, 700); });
+  el.addEventListener('pointerup', () => clearTimeout(hold));
+  el.addEventListener('pointerleave', () => clearTimeout(hold));
+  el.addEventListener('pointercancel', () => clearTimeout(hold));
+  el.addEventListener('click', () => {
+    if (fired || !inPlaybackView()) return;
+    const i = MV.wins.indexOf(w);
+    mvShowInfo();
+    if (i === MV.sel) mvMenu(); else { MV.sel = i; mvLayout(); }
+  });
+  return el;
+}
+function mvStartWin(w, carry) {
+  if (w.recovery) return;
+  w.change = (w.change || 0) + 1;
+  w.el.classList.remove('ok'); w.status.textContent = 'Tuning…'; w.playlist = null;
+  w.changing = false;
+  w.recovery = livePlayback(w.video, w.guide, true, w.el, () => mvRemove(w), w, carry);
+  if (carry) {
+    w.recovery.wantsPlay = carry.wantsPlay;
+    const data = layoutQuality(carry.session, true);
+    w.recovery.attach(data, data === carry.session ? carry.url : null, carry.position, true);
+    if (Number.isFinite(carry.wall) && w.hls) w.hls.qualityResumeWall = carry.wall;
+    return;
+  }
+  return w.recovery.start();
+}
+function mvStopWin(w, prompt = true) {
+  w.dead = true; w.change = (w.change || 0) + 1;
+  w.changing = false;
+  const owner = w.recovery; w.recovery = null;
+  return owner && owner.stop(true, prompt);
+}
+function stopTilePlayback(w) {
+  mvStopWin(w);
+  w.el.classList.remove('ok');
+  w.status.textContent = 'Stopped';
+  w.playlist = null;
+  refreshGuide();
+}
+function stopPlayback() {
+  if (layoutCarry) {
+    const old = layoutCarry;
+    layoutCarry = null;
+    tuneRequest++;
+    playbackPost('stop', old, 8000, true).catch(() => {});
+  }
+  if (MV.on) {
+    const w = MV.zoom || MV.wins[MV.sel];
+    if (w) stopTilePlayback(w);
+  } else if (playMode === 'rec') {
+    exitRec(false);
+  } else {
+    teardown(true);
+    msg.textContent = '';
+    updateNow(); updateRecBtn(); openGuide();
+  }
+}
+function mvAdd(g, carry) {
+  mvUnzoom();
+  const ex = MV.wins.findIndex(w => w.guide === g);
+  if (ex >= 0) { MV.sel = ex; mvLayout(); toast('Already showing ' + g); return; }
+  if (MV.wins.length >= MV.max) { toast('Multiview is limited to ' + MV.max + ' screens'); return; }
+  const ch = channels.find(c => c.guide === g);
+  const w = {guide: g, name: ch ? ch.name : '', cc: MV.wins.length ? 'off' : ccChoice()};
+  w.el = mvWinEl(w);
+  $('#mvgrid').appendChild(w.el); MV.wins.push(w); MV.sel = MV.wins.length - 1; mvLayout();
+  mvShowInfo(); mvStartWin(w, carry);
+}
+async function mvChange(w, g) {
+  if (w.guide === g) return;
+  mvUnzoom();
+  if (MV.wins.some(x => x.guide === g)) { MV.sel = MV.wins.findIndex(x => x.guide === g); mvLayout(); return; }
+  captionPending.add(w.video); ccReset(w.video);
+  const stop = mvStopWin(w), change = w.change;
+  w.changing = true;
+  await stop;
+  if (!MV.wins.includes(w) || w.change !== change) return;
+  w.dead = false; w.guide = g; const ch = channels.find(c => c.guide === g); w.name = ch ? ch.name : '';
+  const lab = w.el.querySelector('.mvl'); lab.querySelector('b').textContent = g; lab.lastChild.textContent = ' ' + w.name;
+  mvShowInfo(); mvStartWin(w); refreshGuide();
+}
+// one window temporarily full screen, on the stream it already has; the others keep playing (muted) behind it. Back / Esc returns.
+function mvZoom(w) {
+  mvShowInfo(); MV.zoom = w; MV.zoomControlIndex = 0; w.el.classList.add('zoom');
+  $('#mvgrid').classList.add('zoomed');
+  if (w.hls?.config) { w.zoomConfig = {backBufferLength:w.hls.config.backBufferLength,maxBufferLength:w.hls.config.maxBufferLength}; Object.assign(w.hls.config,{backBufferLength:60,maxBufferLength:30}); }
+  drawZoomTimeshift(); toast('Back returns to Multiview',2500);
+}
+function mvUnzoom() {
+  if (MV.zoom) { const w=MV.zoom; mvGoLive(w); w.el.classList.remove('zoom');
+    if (w.hls?.config) Object.assign(w.hls.config,w.zoomConfig || {backBufferLength:10,maxBufferLength:12});
+    w.zoomConfig=null; mvShowInfo(); }
+  MV.zoom=null; $('#mvgrid').classList.remove('zoomed'); drawZoomTimeshift();
+}
+function mvSeekRange(w=MV.zoom) { const ranges=w?.video.seekable; return ranges?.length ? [ranges.start(0),ranges.end(ranges.length-1)] : null; }
+function mvSeek(seconds) {
+  const w=MV.zoom,r=mvSeekRange(w); if(!w || !r) return;
+  w.video.currentTime=clamp(w.video.currentTime+seconds,r[0],Math.max(r[0],r[1]-2)); drawZoomTimeshift();
+}
+function mvTogglePause() {
+  const w=MV.zoom;if(!w?.recovery) return;
+  if(w.video.paused) {w.recovery.wantsPlay=true;tryPlay(w.video);} else {w.recovery.wantsPlay=false;w.video.pause();}
+  drawZoomTimeshift();
+}
+function mvGoLive(w=MV.zoom) {
+  if(!w?.recovery) return;seekLive(w.video,w.hls);
+  w.recovery.wantsPlay=true;tryPlay(w.video);
+}
+let zoomDragging=false;
+function drawZoomTimeshift() {
+  const w=MV.zoom,box=$('#mv-zoom-controls');box.hidden=!w || !inPlaybackView() || $('#mv').classList.contains('info-hidden');if(box.hidden)return;
+  const r=mvSeekRange(w),healthy=!!w.recovery?.attached && w.recovery.policy.state!=='FAILED';
+  $('#mv-zoom-pause').textContent=w.video.paused?'Play':'Pause';$('#mv-zoom-pause').disabled=!healthy;
+  for(const id of ['mv-zoom-back','mv-zoom-m5','mv-zoom-forward','mv-zoom-live','mv-zoom-seek']) $('#'+id).disabled=!healthy || !r;
+  if(r) {
+    if(!zoomDragging) $('#mv-zoom-seek').value=clamp((w.video.currentTime-r[0])/Math.max(.001,r[1]-r[0])*1000,0,1000);
+    const behind=liveDelay(w.video,w.hls);$('#mv-zoom-clock').textContent=behind<8?'LIVE':'−'+fmtHMS(Math.round(behind));
+  } else $('#mv-zoom-clock').textContent='Buffering…';
+  const buttons=[...box.querySelectorAll('button')];buttons.forEach((b,i)=>b.classList.toggle('fx',i===(MV.zoomControlIndex||0)));
+}
+$('#mv-zoom-pause').onclick=mvTogglePause;$('#mv-zoom-back').onclick=()=>mvSeek(-15);$('#mv-zoom-m5').onclick=()=>mvSeek(-300);
+$('#mv-zoom-forward').onclick=()=>mvSeek(30);$('#mv-zoom-live').onclick=()=>{mvGoLive();drawZoomTimeshift();};$('#mv-zoom-grid').onclick=mvUnzoom;
+$('#mv-zoom-actions').onclick=mvMenu;
+$('#mv-zoom-controls').addEventListener('pointerdown', mvShowInfo);
+$('#mv-zoom-controls').addEventListener('click', () => { if (MV.zoom) mvShowInfo(); });
+$('#mv-zoom-seek').oninput=()=>{zoomDragging=true;mvShowInfo();};
+$('#mv-zoom-seek').onchange=e=>{const r=mvSeekRange();if(MV.zoom && r)MV.zoom.video.currentTime=clamp(r[0]+(r[1]-r[0])*e.target.value/1000,r[0],Math.max(r[0],r[1]-2));zoomDragging=false;drawZoomTimeshift();};
+setInterval(drawZoomTimeshift,250);
+function mvRemove(w) {
+  const i = MV.wins.indexOf(w); if (i < 0) return;
+  if (MV.zoom === w) mvUnzoom();
+  mvStopWin(w); w.el.remove(); MV.wins.splice(i, 1);
+  MV.sel = clamp(MV.sel > i ? MV.sel - 1 : MV.sel, 0, Math.max(0, MV.wins.length - 1));
+  if (!MV.wins.length) { mvExit(); return; }
+  mvLayout();
+}
+function mvMenu() {
+  if (topLayer() !== mvLayer && topLayer() !== guideLayer) return;
+  mvShowInfo();
+  const w = MV.wins[MV.sel], n = MV.wins.length, buttons = [];
+  const free = visible('').find(c => !MV.wins.some(x => x.guide === c.guide));
+  if (n < MV.max) buttons.push({t: 'Add Screen', fn: () => guideOpen({guide: null, fn: g => mvAdd(g)}, free && free.guide)});
+  if (w) buttons.push({t: 'Remove Screen', cls: 'danger', fn: () => mvRemove(w)});
+  if (w) buttons.push({t: 'Change Channel', fn: () => guideOpen({guide: w.guide, fn: g => { if (MV.wins.includes(w)) mvChange(w, g); }})});
+  buttons.push({t: 'Layout', fn: () => { mvLayoutMenu(); return false; }});
+  if (w && MV.layout !== 'balanced' && w !== mvPaneOrder()[0])
+    buttons.push({t: 'Make Primary', fn: () => { if (MV.zoom) mvUnzoom(); mvMakePrimary(w); }});
+  if (w) buttons.push({t: MV.zoom ? 'Back to Multiview' : 'Zoom', fn: () => {
+    if (MV.zoom) mvUnzoom(); else { if (!inPlaybackView()) closeGuide(); mvZoom(w); }
+  }});
+  if (w) buttons.push({t: 'Quality (all screens)', fn: () => { qualityDialog(); return false; }});
+  if (w) buttons.push({t: 'Captions on this screen: ' + ccName(w.cc), fn: () => ccCycle()});
+  if (w && !w.changing) buttons.push(w.recovery ? {t: 'Stop Playback', fn: () => stopTilePlayback(w)} :
+    {t: 'Start Playback', fn: () => { w.dead = false; mvStartWin(w); }});
+  const theater = viewMode === 'theater';
+  if (w) buttons.push({t: theater ? 'Full Screen' : 'Theater Mode',
+    fn: () => setViewMode(theater ? 'fullscreen' : 'theater')});
+  buttons.push({t: 'Exit Multiview', fn: () => mvExit()}, {t: 'Close'});
+  buttons.forEach(button => { const run = button.fn; button.fn = () => { mvShowInfo(); return run?.(); }; });
+  dialog({title: MV.zoom ? 'Tile Actions' : 'Multiview', onClose: mvShowInfo, lines: w ? ['Selected: ' + w.guide + ' ' + w.name + (n > 1 ? '  (has the audio)' : '')] : [], buttons});
+}
+async function mvEnter() {
+  if (MV.on || playMode !== 'live') return;
+  MV.on = true; MV.prevView = viewMode;
+  const g = current;
+  let carry = null;
+  if (g) {
+    if (mainRecovery?.session?.source && mainRecovery.canCarry()) {
+      carry = {...mainRecovery, position: v.currentTime, wall: mainRecovery.hls?.playingDate?.getTime()};
+      layoutCarry = carry;
+      mainRecovery.stop(false);
+    }
+    const stop = !carry && mainRecovery && mainRecovery.stop();
+    teardown(true);
+    const intent = tuneRequest;
+    await stop;
+    if (layoutCarry === carry) layoutCarry = null;
+    if (intent !== tuneRequest || playMode !== 'live') {
+      if (carry) playbackPost('stop', carry, 8000).catch(() => {});
+      MV.on = false; refreshGuide(); return;
+    }
+    updateNow(); updateRecBtn();
+  }
+  $('#mv').style.display = 'block';
+  api('info').then(i => { MV.serverMax = clamp(Number(i.max_windows) || 1, 1, 4); applyTileLimit(); }).catch(() => {});
+  if (g) {
+    setViewMode(playbackView); hideBar();
+    mvAdd(g, carry); mvMenu();
+  } else guideOpen({guide: null, fn: c => { mvAdd(c); mvMenu(); }});
+}
+function layoutQuality(data, mv) {
+  const compatibility = data.clientCompatibility === true;
+  const manifest = mv ? (compatibility ? data.multiview_compatibility_playlist : data.multiview_quality_manifest) : (compatibility ? data.full_compatibility_playlist : data.full_quality_manifest);
+  if (!manifest) return data;
+  return {...data, playlist: mv ? data.multiview_playlist : data.full_playlist,
+    quality_manifest: manifest, multivariant: (compatibility ? data.compatibility_ready : data.quality_ready) ? manifest : undefined};
+}
+async function mvExit(carryPlayback = true) {
+  if (!MV.on) return;
+  const w = MV.wins[MV.sel], g = w && w.guide;
+  mvUnzoom();
+  const wins = MV.wins.slice(); MV.wins = []; MV.on = false;
+  $('#mvgrid').innerHTML = '';
+  $('#mv').style.display = 'none';
+  G.pick = null;
+  popLayer(dlgLayer);
+  setViewMode(MV.prevView);
+  if (w) lset('captionChoice', w.cc);
+  const keep = carryPlayback && w?.recovery?.canCarry() ? w.recovery : null;
+  const position = keep ? w.video.currentTime : null;
+  const wall = keep?.hls?.playingDate?.getTime();
+  if (keep) {
+    layoutCarry = keep;
+    keep.stop(false); // cancel tile monitoring before waiting on other detach requests
+  }
+  const intent = ++tuneRequest;
+  await Promise.all(wins.filter(x => x !== w || !keep).map(x => mvStopWin(x, false)));
+  if (layoutCarry === keep) layoutCarry = null;
+  if (!carryPlayback) return;
+  if (intent !== tuneRequest || MV.on || playMode !== 'live') {
+    if (keep) playbackPost('stop', keep, 8000).catch(() => {});
+    return;
+  }
+  if (!g) return;
+  if (!keep) { guideOpen(null, g); return; }
+  // Keep the selected tile's existing lease when moving it to the main player.
+  w.dead = true;
+  current = g; curMv = true; lset('lastChannel', g);
+  mainRecovery = livePlayback(v, g, !keep.session.source, $('#stage'), backToGuide, null, keep);
+  mainRecovery.wantsPlay = keep.wantsPlay;
+  const data = layoutQuality(keep.session, false);
+  mainRecovery.attach(data, data === keep.session ? keep.url : null, position, true);
+  if (Number.isFinite(wall) && hls) hls.qualityResumeWall = wall;
+  refreshGuide(); updateNow(); updateRecBtn();
+  if (!keep.session.source) upgradeFromMv(g, mainRecovery);
+}
+async function upgradeFromMv(g, old) {
+  const candidate = {guide: g, mv: false, sid: viewerId(), watchRequest: viewerId()};
+  let handedOff = false;
+  try {
+    const data = await queueWatch(() => old.active && mainRecovery === old ? playbackPost('watch', candidate) : null);
+    if (!data) return;
+    candidate.session = data;
+    if (!old.active || mainRecovery !== old || !data.playlist || old.policy.interrupted) return;
+    old.stop(); curMv = false;
+    mainRecovery = livePlayback(v, g, false, $('#stage'), backToGuide, null, candidate);
+    mainRecovery.attach(data); handedOff = true;
+  } catch (e) { /* keep the lower-bandwidth session if no full-quality tuner is free */ }
+  finally { if (!handedOff) playbackPost('stop', candidate, 8000, true).catch(() => {}); }
+}
+const mvLayer = {
+  holdT: null, fired: false, down: false,
+  inputKey(e,k){
+    if(k==='back')return this.back();
+    if(MV.zoom && k==='down'){mvHideInfo();return true;}
+    if(MV.zoom && k)mvShowInfo();
+    return false;
+  },
+  key(e, k) {
+    const w = MV.wins[MV.sel];
+    if(MV.zoom && k==='down'){mvHideInfo();return true;}
+    const zoomControlsHidden = MV.zoom && $('#mv-zoom-controls').hidden;
+    if (k || ['g', 'f', 'm', 'c', ' ', 'MediaPlayPause', 'MediaPause', 'MediaPlay', 'MediaRewind', 'MediaFastForward', 'j', 'l'].includes(e.key)) mvShowInfo();
+    if (e.key === 'g' || e.key === 'f') { openGuide(); return true; }
+    if (e.key === 'm') { mvMenu(); return true; }
+    if (MV.zoom) {
+      if(zoomControlsHidden && ['up','ok','left','right'].includes(k))return true;
+      if(e.key==='c')ccCycle();
+      if(e.key===' ' || ['MediaPlayPause','MediaPause','MediaPlay'].includes(e.key)){mvTogglePause();return true;}
+      if(e.key==='MediaRewind' || e.key==='j'){mvSeek(-15);return true;}
+      if(e.key==='MediaFastForward' || e.key==='l'){mvSeek(30);return true;}
+      const buttons=[...$('#mv-zoom-controls').querySelectorAll('button')];
+      if(k==='left' || k==='right')MV.zoomControlIndex=clamp((MV.zoomControlIndex||0)+(k==='left'?-1:1),0,buttons.length-1);
+      if(k==='ok' && !e.repeat)buttons[MV.zoomControlIndex||0]?.click();drawZoomTimeshift();return !!k;
+    }
+    if (!w) return false;
+    if (k === 'ok') {
+      if (!e.repeat) { this.down = true; this.fired = false; clearTimeout(this.holdT); this.holdT = setTimeout(() => { this.fired = true; if (w) mvRemove(w); }, 700); }
+      return true;
+    }
+    if (k === 'up' || k === 'down' || k === 'left' || k === 'right') {
+      const cur = w.el.getBoundingClientRect(), cx = cur.left + cur.width / 2, cy = cur.top + cur.height / 2;
+      let best = -1, bs = 1e9;
+      MV.wins.forEach((o, i) => {
+        if (o === w) return;
+        const r = o.el.getBoundingClientRect(), dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy;
+        const ok = k === 'right' ? dx > 5 : k === 'left' ? dx < -5 : k === 'down' ? dy > 5 : dy < -5;
+        if (!ok) return;
+        const s = (k === 'left' || k === 'right') ? Math.abs(dx) + 2 * Math.abs(dy) : Math.abs(dy) + 2 * Math.abs(dx);
+        if (s < bs) { bs = s; best = i; }
+      });
+      if (best >= 0) { MV.sel = best; mvLayout(); }
+      return true;
+    }
+    if (k === 'chup' || k === 'chdown') { MV.sel = (MV.sel + (k === 'chup' ? 1 : -1) + MV.wins.length) % MV.wins.length; mvLayout(); return true; }
+    if (e.key === 'c') { ccCycle(); return true; }
+    return !!k;
+  },
+  keyup(e, k) {
+    if (k !== 'ok' || !this.down) return;
+    this.down = false;
+    clearTimeout(this.holdT);
+    if (!this.fired) mvMenu();
+    this.fired = false;
+  },
+  back() {
+    clearTimeout(this.holdT); this.down = false;
+    if (MV.zoom) { mvUnzoom(); return true; }
+    openGuide();
+    return true;
+  },
+};
+// ------------------------------------------------------------------ misc wiring
+const guideClockFormat = new Intl.DateTimeFormat('en-US', {hour: 'numeric', minute: '2-digit', hour12: true});
+function updateGuideClock() {
+  advanceGuideTime();
+  const time = guideClockFormat.format(new Date());
+  if ($('#guide-clock').textContent !== time) $('#guide-clock').textContent = time;
+}
+updateGuideClock();
+setInterval(updateGuideClock, 1000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { updateGuideClock(); loadGuide(); }
+});
+window.addEventListener('pageshow', updateGuideClock);
+window.addEventListener('pagehide', () => {
+  tuneRequest++;
+  for (const owner of [mainRecovery, layoutCarry, ...MV.wins.map(w => w.recovery)]) {
+    if (!owner) continue;
+    owner.stop(false);
+    navigator.sendBeacon(playbackPath('stop', owner));
+  }
+  if (recItem) navigator.sendBeacon('/api/rstop/' + recItem.id + q());
+});
+window.addEventListener('pageshow', e => {
+  if (!e.persisted || (!mainRecovery && !MV.on)) return;
+  if (MV.on) mvExit(false);
+  backToGuide();
+});
+setInterval(() => { refreshGuide(); updateNow(); }, 30000);
+setInterval(loadGuide, 30 * 60 * 1000);
+setInterval(loadDvr, 15000);
+setInterval(() => { if (layers.includes(recsLayer) && dvr.items.some(i => i.export && (i.export.state === 'running' || i.export.state === 'queued'))) loadDvr(); }, 3000);
+
+guideTypeSync();
+syncPreview();
+loadLineup(); loadDvr();
+api('info').then(i => { MV.serverMax = clamp(Number(i.max_windows) || 1, 1, 4); applyTileLimit(); }).catch(() => {});
+</script>
+</body>
+</html>

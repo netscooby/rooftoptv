@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Rooftop TV</string>
+    <string name="app_tagline">Self-hosted live TV and DVR for HDHomeRun</string>
+</resources>

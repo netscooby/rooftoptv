@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Antenna alignment · Rooftop TV</title><link rel="icon" href="/brand-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/hdhr.css"><link rel="stylesheet" href="/antenna.css"></head>
+<body><header><h1>Antenna alignment</h1><nav><a href="/">TV Guide</a><a href="/config.html">Settings</a><a href="/hdhr-monitor.html">Tuner monitor</a><a href="/hdhr-scan.html">Signal scan</a></nav></header>
+<p>Select a station and press Play. Alignment keeps retrying through signal loss until you press Stop or close this page. Use signal quality and symbol quality to find the best antenna position.</p>
+<div class="alignment-layout"><section class="station-panel" aria-label="Stations">
+<div class="controls"><button id="play" disabled>Play</button><button id="stop" disabled>Stop</button><strong id="selected">Select a station</strong></div>
+<h2>Stations</h2><div id="stations" role="radiogroup" aria-label="Station selection"></div></section>
+<section class="preview-panel" aria-label="Alignment controls and signal readings">
+<p id="message" role="status">Loading stations…</p>
+<video id="preview" autoplay muted playsinline aria-label="Station preview"></video>
+<p id="preview-state">Video will appear when reception is available.</p>
+<article><h2>Live signal levels <span id="tuner"></span></h2>
+<div id="levels" class="levels"></div><dl id="details"></dl><p id="readings-state">No active tuner.</p></article>
+<p class="hint">One tuner is reserved for alignment. Stop before recording or running a signal scan. Video may take a few seconds to return after reception improves. If the browser stops reporting in, the session releases automatically within about 30 seconds plus capture cleanup.</p>
+</section></div><script src="/hls.min.js"></script><script src="/antenna.js"></script></body></html>

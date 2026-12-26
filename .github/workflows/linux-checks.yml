@@ -1,0 +1,113 @@
+name: Linux checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Public privacy rules and regression fixtures
+        run: |
+          python3 tools/privacy_check.py --history
+          python3 -B -m unittest discover -s tools/test -p 'privacy_test.py' -v
+      - name: Pinned credential scan across history
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/privacy-tools" tools/test/.work/ci
+          curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$RUNNER_TEMP/privacy-tools/gitleaks.tar.gz"
+          printf '%s  %s\n' 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb "$RUNNER_TEMP/privacy-tools/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/privacy-tools/gitleaks.tar.gz" -C "$RUNNER_TEMP/privacy-tools" gitleaks
+          "$RUNNER_TEMP/privacy-tools/gitleaks" git --redact=100 --no-banner --log-opts=--all --report-format=json --report-path=tools/test/.work/ci/gitleaks.json
+      - name: Toolchain
+        run: |
+          python3 --version
+          bash --version | head -n 1
+          git --version
+      - name: Installer, package and backend fixtures
+        env:
+          TEST_BASH: /bin/bash
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          python3 -B tools/sync_version.py --check
+          for suite in ci docker docker_package source_package admin_auth preflight storage install_package security storage_rules identity mount_policy recording_folder lifecycle quality diagnostics shared_dvr preferred_channels guide_fallback epg_tools hdhr_tools hdhr_web antenna commercial commercial_boundary commercial_moderate caption_services nextgen_caption; do
+            python3 -B -m unittest discover -s tools/test -p "${suite}_test.py" -v
+          done
+          python3 -B tools/test/series_test.py
+          python3 -B tools/test/issues_retention_test.py
+      - name: Recording playback activity fixture
+        run: node tools/test/recording_activity_web_test.js
+      - name: Verify clean source package and documentation links
+        run: |
+          python3 tools/build_install_package.py --require-clean --output tools/test/.work/ci/rooftoptv-install.tar.gz
+          python3 tools/build_install_package.py --verify tools/test/.work/ci/rooftoptv-install.tar.gz
+          python3 tools/privacy_check.py --archive tools/test/.work/ci/rooftoptv-install.tar.gz
+      - name: Verify separate Docker package
+        run: |
+          python3 tools/build_docker_package.py --output tools/test/.work/ci/rooftoptv-docker-dev.tar.gz
+          python3 tools/build_docker_package.py --verify tools/test/.work/ci/rooftoptv-docker-dev.tar.gz
+      - name: Private denylist on trusted main runs
+        if: github.repository == 'netscooby/rooftoptv' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          ROOFTOPTV_PRIVACY_DENYLIST_JSON: ${{ secrets.PRIVACY_DENYLIST_JSON }}
+        run: |
+          test -n "$ROOFTOPTV_PRIVACY_DENYLIST_JSON" || { echo 'Protected privacy denylist is required for trusted main validation.'; exit 1; }
+          python3 tools/privacy_check.py --history --archive tools/test/.work/ci/rooftoptv-install.tar.gz
+          python3 tools/privacy_check.py --archive tools/test/.work/ci/rooftoptv-docker-dev.tar.gz
+
+  browser-checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned browser fixtures
+        run: |
+          version=$(python3 -c 'import json; print(json.load(open("tools/ci/browser-suites.json"))["playwright"])')
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund "playwright@$version"
+          node "$RUNNER_TEMP/browser/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Browser regressions
+        env:
+          NODE_PATH: ${{ runner.temp }}/browser/node_modules
+        run: python3 -B tools/ci/run-browser-tests.py
+
+  android-checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Android toolchain
+        run: |
+          test -d "$JAVA_HOME_17_X64"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-34' 'build-tools;34.0.0'
+      - name: Compile and lint without release credentials
+        env:
+          GRADLE_USER_HOME: ${{ runner.temp }}/gradle
+        run: |
+          unset ROOFTOPTV_KEYSTORE ROOFTOPTV_STORE_PASSWORD ROOFTOPTV_KEY_ALIAS ROOFTOPTV_KEY_PASSWORD
+          bash android/gradlew -p android --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx1536m :app:assembleDebug :app:lintDebug :app:lintRelease
+      - name: Caption selection regressions
+        env:
+          GRADLE_USER_HOME: ${{ runner.temp }}/gradle
+        run: python3 -B tools/test/run_caption_tests.py

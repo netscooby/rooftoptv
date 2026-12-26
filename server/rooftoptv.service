@@ -1,0 +1,17 @@
+[Unit]
+Description=rooftoptv HLS backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=rooftoptv
+Group=rooftoptv
+UMask=0022
+# Installer adds existing device groups to the account; GPU groups are optional.
+EnvironmentFile=-/etc/environment
+ExecStart=/usr/bin/python3 /opt/rooftoptv/server.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

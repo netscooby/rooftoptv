@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.RooftopTV.Starting" parent="Theme.RooftopTV">
+        <item name="android:windowBackground">@color/ic_background</item>
+        <item name="android:windowSplashScreenBackground">@color/ic_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+    </style>
+</resources>

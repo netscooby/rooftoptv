@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HDHomeRun signal scan · Rooftop TV</title><link rel="icon" href="/brand-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/hdhr.css"></head><body data-tool="scan">
+<header><h1>Interactive signal scan</h1><nav><a href="/">TV Guide</a><a href="/config.html">Settings</a><a href="/hdhr-monitor.html">Tuner monitor</a><a href="/antenna.html">Antenna alignment</a></nav></header>
+<p>Select stations from the configured tuner's lineup. Use Export CSV to download the current scan results. No video file is saved.</p>
+<p>Scanning uses temporary streams. Prefer idle tuners and avoid upcoming recordings. Busy tuners are skipped; other viewers are never forcibly released. This measures signal and transport, not decoded playback or persistent channel discovery.</p>
+<div class="controls"><button id="all">Select all</button><button id="none">Clear selection</button>
+<label>View <select id="view" aria-label="View"><option value="cards">Cards</option><option value="table" selected>Table</option></select></label>
+<label>Parallel ATSC 1.0 tuners <select id="workers"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+<button id="start" disabled>Scan selected</button><button id="stop" disabled>Stop scan</button><button id="export" disabled>Export CSV</button></div>
+<p>NextGen and retries run one at a time. Unknown NextGen hardware capability is reported as unscanned.</p>
+<p id="message" role="status">Loading stations…</p><main id="grid" class="grid" aria-label="Station selection and scan results" hidden></main>
+<div id="table-view" class="table-wrap" role="region" aria-label="Station selection and scan results table" tabindex="0">
+<table><caption>Station scan results</caption><thead><tr>
+<th scope="col">Channel</th><th scope="col">Station</th><th scope="col">Status</th><th scope="col">Phase</th><th scope="col">Attempts</th>
+<th scope="col">Strength (%)</th><th scope="col">Quality (%)</th><th scope="col">Symbol (%)</th><th scope="col">Frequency</th>
+<th scope="col">Modulation</th><th scope="col">Rate</th><th scope="col">Tuner</th><th scope="col">Error</th>
+</tr></thead><tbody id="scan-rows"></tbody></table></div>
+<script src="/hdhr.js"></script></body></html>

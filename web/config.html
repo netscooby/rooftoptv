@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rooftop TV settings</title>
+<link rel="icon" href="/brand-mark.svg" type="image/svg+xml">
+<style>
+  :root { color-scheme: dark; --bg:#0f1115; --panel:#181b22; --line:#262a33; --fg:#e8eaed; --dim:#8b92a0; --accent:#59e2b7; --red:#ff4d4f; --green:#4cd964; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px system-ui,sans-serif; padding:20px 24px 90px; max-width:900px; }
+  h1 { margin:0 0 4px; font-size:22px; }
+  .sub { color:var(--dim); margin-bottom:16px; } .sub a { color:var(--accent); }
+  h2 { font-size:15px; margin:26px 0 8px; color:var(--dim); font-weight:600; text-transform:uppercase; letter-spacing:.06em; }
+  .row { display:grid; grid-template-columns: 250px 1fr; gap:6px 16px; padding:12px 14px; background:var(--panel); border:1px solid var(--line); border-bottom:0; align-items:start; }
+  .row:first-of-type { border-radius:10px 10px 0 0; } .row.last { border-bottom:1px solid var(--line); border-radius:0 0 10px 10px; }
+  .row label { font-weight:500; padding-top:7px; }
+  .ctl { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  select, input[type=text], input[type=number], input[type=password] { background:#0f1115; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:7px 9px; font:inherit; width:100%; max-width:340px; }
+  #password-form { display:grid; gap:10px; justify-items:start; }
+  input[type=number] { max-width:130px; }
+  input[type=checkbox] { width:20px; height:20px; accent-color:var(--accent); }
+  input:focus { outline:2px solid var(--accent); }
+  .help { grid-column:2; color:var(--dim); font-size:13px; }
+  .tag { font-size:12px; padding:1px 8px; border-radius:10px; border:1px solid var(--line); color:var(--dim); }
+  .tag.r { color:#ffcf8b; border-color:#7a5320; }
+  .row.changed { border-left:3px solid var(--accent); }
+  .row.bad input { border-color:var(--red); } .err { color:var(--red); font-size:13px; grid-column:2; }
+  button { background:#232833; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:8px 14px; font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--accent); } button.primary { background:var(--accent); color:#06121f; border-color:var(--accent); font-weight:600; } button:disabled { opacity:.45; cursor:default; }
+  button.lnk { background:none; border:0; color:var(--dim); padding:2px 4px; font-size:13px; text-decoration:underline; }
+  .bar { position:fixed; left:0; right:0; bottom:0; background:#12151b; border-top:1px solid var(--line); padding:12px 24px; display:flex; gap:12px; align-items:center; }
+  .msg { color:var(--dim); flex:1; } .msg.ok { color:var(--green); } .msg.bad { color:var(--red); }
+  .warn { background:#3a2a10; border:1px solid #7a5320; color:#ffcf8b; padding:10px 14px; border-radius:8px; margin-bottom:14px; display:none; }
+  dialog { background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:10px; width:min(960px, 94vw); max-height:80vh; overflow:auto; }
+  dialog::backdrop { background:#0009; }
+  dialog h2 { margin:0; flex:1; }
+  #commercial-log-entries { list-style:none; padding:0; }
+  #commercial-log-entries li { display:grid; grid-template-columns:minmax(0, 1fr) 155px minmax(0, 1fr); gap:4px 14px; align-items:baseline; padding:7px 0; border-top:1px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
+  #commercial-log-entries strong { font-weight:500; }
+  #commercial-log-entries time { color:var(--dim); font-size:13px; }
+  #commercial-log-entries .commercial-log-empty { display:block; }
+  @media (max-width:640px) {
+    #commercial-log-entries li { grid-template-columns:minmax(0, 1fr) auto; gap:3px 10px; }
+    #commercial-log-entries .commercial-log-result { grid-column:1 / -1; }
+  }
+  @media (max-width:640px) { .row { grid-template-columns:1fr; } .row label { padding-top:0; } .help, .err { grid-column:1; } }
+</style>
+</head>
+<body>
+<h1>Rooftop TV settings</h1>
+<div class="sub"><a href="/status.html">Status</a> · <a href="/">Back to Rooftop TV</a> · <span id="path"></span></div>
+<p class="sub"><a href="/hdhr-monitor.html">HDHomeRun tuner monitor</a> · <a href="/hdhr-scan.html">Interactive signal scan</a> · <a href="/antenna.html">Antenna alignment</a></p>
+<div class="warn" id="warn"></div>
+<div id="form">Loading…</div>
+<dialog id="commercial-log" aria-labelledby="commercial-log-title">
+  <div class="ctl"><h2 id="commercial-log-title">Commercial analysis log</h2><button id="commercial-log-close" type="button" autofocus>Close</button></div>
+  <p class="sub">Latest 50 entries, most recent first. Deleted recordings are removed.</p>
+  <p id="commercial-status" role="status"></p>
+  <ol id="commercial-log-entries"></ol>
+</dialog>
+<section id="admin-password" hidden>
+  <h2>Admin password</h2>
+  <p id="password-state"></p>
+  <p class="sub">Protect Settings with username <strong>admin</strong>. Playback and the shared recording library stay available. Use a trusted LAN/VPN or HTTPS.</p>
+  <form id="password-form">
+    <label for="new-password">New password</label>
+    <input id="new-password" type="password" autocomplete="new-password" required>
+    <label for="confirm-password">Confirm new password</label>
+    <input id="confirm-password" type="password" autocomplete="new-password" required>
+    <button id="password-save" type="submit">Set password</button>
+    <p id="password-message" role="status"></p>
+  </form>
+</section>
+<div class="bar">
+  <div class="msg" id="msg"></div>
+  <button id="restart" style="display:none">Restart now</button>
+  <button id="save" class="primary" disabled>Save changes</button>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+let items = [], view = null, lineup = [];
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+async function load() {
+  const [r, channels] = await Promise.all([fetch('/api/config'), fetch('/api/lineup').catch(() => null)]);
+  view = await r.json(); items = view.items;
+  if (!r.ok || !Array.isArray(items)) throw new Error(view.error || 'Invalid settings response');
+  const loaded = channels ? await channels.json().catch(() => []) : []; lineup = Array.isArray(loaded) ? loaded : [];
+  $('#path').textContent = 'Saved in ' + view.path;
+  $('#admin-password').hidden = false;
+  $('#password-state').textContent = view.admin_password_enabled ? 'Password protection is on.' : 'No admin password is set.';
+  $('#password-save').textContent = view.admin_password_enabled ? 'Change password' : 'Set password';
+  render(); status();
+}
+function status(extra) {
+  const w = $('#warn'), msg = $('#msg');
+  const bad = [];
+  if (!view.writable) bad.push('The service cannot write ' + view.path + '. Run "sudo ./install.sh" on the server once, then reload this page.');
+  if (view.pending_restart.length) {
+    bad.push('Saved, but these only take effect after the service restarts: ' + view.pending_restart.map(k => (items.find(i => i.key === k) || {}).label || k).join(', ') + '.');
+  }
+  w.style.display = bad.length ? 'block' : 'none'; w.textContent = bad.join(' ');
+  $('#restart').style.display = view.pending_restart.length ? '' : 'none';
+  $('#restart').disabled = !view.can_restart;
+  $('#restart').title = view.can_restart ? '' : 'Not running under systemd: restart the server by hand.';
+  if (extra) { msg.className = 'msg ' + extra.cls; msg.textContent = extra.text; }
+}
+function render() {
+  const form = $('#form'); form.innerHTML = '';
+  const groups = new Map();
+  for (const it of items) {
+    if (!groups.has(it.group)) groups.set(it.group, []);
+    groups.get(it.group).push(it);
+  }
+  for (const [group, fields] of groups) {
+    form.appendChild(el('h2', null, group));
+    for (const it of fields) {
+      const row = el('div', 'row'); row.dataset.key = it.key;
+      row.appendChild(el('label', null, it.label));
+      const c = el('div', 'ctl'); let inp;
+      if (it.type === 'channels') {
+        inp = el('select'); inp.size = 5; inp.style.width = '100%';
+        const picker = el('select'); picker.setAttribute('aria-label', 'Station to add');
+        for (const station of lineup) { const o = el('option', null, station.guide + ' · ' + station.name); o.value = station.guide; picker.appendChild(o); }
+        const values = [...it.value];
+        const redraw = selected => {
+          inp.innerHTML = '';
+          for (const g of values) { const station = lineup.find(c => c.guide === g); const o = el('option', null, g + (station ? ' · ' + station.name : ' · unavailable')); o.value = g; inp.appendChild(o); }
+          inp.selectedIndex = selected; inp.channelValues = [...values];
+          row.classList.remove('bad'); touch();
+        };
+        inp.channelValues = values;
+        for (const g of values) { const station = lineup.find(c => c.guide === g); const o = el('option', null, g + (station ? ' · ' + station.name : ' · unavailable')); o.value = g; inp.appendChild(o); }
+        c.appendChild(picker);
+        const action = (label, fn) => { const b = el('button', null, label); b.type = 'button'; b.onclick = fn; c.appendChild(b); };
+        action('Add', () => { if (picker.value && !values.includes(picker.value)) { values.push(picker.value); redraw(values.length - 1); } });
+        action('Move up', () => { const n = inp.selectedIndex; if (n > 0) { [values[n - 1], values[n]] = [values[n], values[n - 1]]; redraw(n - 1); } });
+        action('Move down', () => { const n = inp.selectedIndex; if (n >= 0 && n < values.length - 1) { [values[n + 1], values[n]] = [values[n], values[n + 1]]; redraw(n + 1); } });
+        action('Remove', () => { const n = inp.selectedIndex; if (n >= 0) { values.splice(n, 1); redraw(Math.min(n, values.length - 1)); } });
+      }
+      else if (it.type === 'bool') { inp = el('input'); inp.type = 'checkbox'; inp.checked = !!it.value; }
+      else if (it.type === 'choice') { inp = el('select'); for (const value of it.choices) { const option = el('option', null, value[0].toUpperCase() + value.slice(1)); option.value = value; inp.appendChild(option); } inp.value = it.value; }
+      else if (it.type === 'int') { inp = el('input'); inp.type = 'number'; inp.min = it.min; inp.max = it.max; inp.value = it.value; }
+      else { inp = el('input'); inp.type = 'text'; inp.value = it.value; inp.spellcheck = false; }
+      inp.id = 'f-' + it.key; inp.oninput = inp.onchange = () => { row.classList.remove('bad'); touch(); };
+      row.querySelector('label').htmlFor = inp.id;
+      c.appendChild(inp);
+      if (it.key === 'recordings_dir') {
+        const check = el('button', null, 'Check folder'); check.id = 'check-folder'; check.type = 'button'; check.onclick = () => checkFolder(false); c.appendChild(check);
+        const prepare = el('button', null, 'Create folder and grant access'); prepare.id = 'prepare-folder'; prepare.type = 'button'; prepare.hidden = true; prepare.onclick = () => checkFolder(true); c.appendChild(prepare);
+        const result = el('span'); result.id = 'folder-result'; result.setAttribute('role', 'status'); c.appendChild(result);
+      }
+      c.appendChild(el('span', 'tag', 'default: ' + (it.type === 'channels' || it.default === '' ? 'none' : it.type === 'bool' ? (it.default ? 'on' : 'off') : it.default)));
+      if (it.restart) c.appendChild(el('span', 'tag r', 'needs restart'));
+      if (it.custom) { const b = el('button', 'lnk', 'reset'); b.onclick = () => resetOne(it); c.appendChild(b); }
+      row.appendChild(c); row.appendChild(el('div', 'help', it.help));
+      row.appendChild(el('div', 'err')); form.appendChild(row);
+    }
+  }
+  const commercialRows = [...form.querySelectorAll('.row')].filter(row => items.find(it => it.key === row.dataset.key).group === 'Commercial analysis');
+  if (commercialRows.length) {
+    const row = el('div', 'row');
+    const button = el('button', null, 'View log'); button.type = 'button'; button.id = 'commercial-view-log'; button.onclick = openCommercialLog;
+    row.appendChild(button); commercialRows.at(-1).after(row);
+  }
+  // the last row of each group closes its card
+  [...form.children].forEach((n, i, a) => { if (n.classList.contains('row') && (!a[i + 1] || a[i + 1].tagName === 'H2')) n.classList.add('last'); });
+  touch();
+}
+function current(it) { const i = $('#f-' + it.key); if (it.type === 'channels') return i.channelValues; return it.type === 'bool' ? i.checked : it.type === 'int' ? (i.value === '' ? '' : Number(i.value)) : i.value.trim(); }
+function changed() { return items.filter(it => !same(current(it), it.value)); }
+const storageKeys = ['recordings_dir', 'recordings_mount', 'recordings_require_mount'];
+let verifiedFolder = '', checkedFolder = '', folderBusy = false;
+function folderValues() { return Object.fromEntries(storageKeys.map(key => [key, current(items.find(it => it.key === key))])); }
+function folderSignature() { return JSON.stringify(folderValues()); }
+async function checkFolder(prepare) {
+  if (folderBusy || !$('#f-recordings_mount').reportValidity()) return;
+  const signature = folderSignature();
+  folderBusy = true; verifiedFolder = ''; touch();
+  $('#check-folder').disabled = true; $('#prepare-folder').disabled = true;
+  $('#folder-result').textContent = prepare ? 'Preparing folder…' : 'Checking folder…';
+  try {
+    const response = await fetch('/api/recording-folder/' + (prepare ? 'prepare' : 'check'), {
+      method: 'POST', headers: {'Content-Type': 'application/json', 'X-RooftopTV-Action': 'prepare-folder'}, body: signature
+    });
+    const result = await response.json();
+    if (folderSignature() !== signature) return;
+    checkedFolder = signature;
+    $('#folder-result').textContent = result.message || result.error || 'Could not check the folder';
+    $('#folder-result').title = result.detail || '';
+    $('#prepare-folder').hidden = !result.can_prepare;
+    if (response.ok && result.ready) verifiedFolder = signature;
+  } catch (error) {
+    $('#folder-result').textContent = 'Could not reach the server. Check the folder again.';
+  } finally {
+    folderBusy = false; $('#check-folder').disabled = false; $('#prepare-folder').disabled = false; touch();
+  }
+}
+function touch() {
+  const mount = $('#f-recordings_mount'), protection = $('#f-recordings_require_mount');
+  if (mount && protection) {
+    mount.required = protection.checked;
+    mount.setAttribute('aria-required', String(protection.checked));
+    mount.placeholder = protection.checked ? '/mnt/recordings' : 'Optional while mount protection is off';
+  }
+  const ch = changed(), keys = new Set(ch.map(i => i.key));
+  document.querySelectorAll('.row').forEach(r => r.classList.toggle('changed', keys.has(r.dataset.key)));
+  const storageChanged = ch.some(it => storageKeys.includes(it.key));
+  const needsCheck = storageChanged && verifiedFolder !== folderSignature();
+  $('#save').disabled = !ch.length || folderBusy || needsCheck;
+  if (needsCheck && !folderBusy && folderSignature() !== checkedFolder && $('#folder-result')) {
+    $('#folder-result').textContent = 'Check this folder before saving';
+    $('#prepare-folder').hidden = true;
+  }
+  if (ch.length) { const m = $('#msg'); m.className = 'msg'; m.textContent = ch.length + ' unsaved change' + (ch.length > 1 ? 's' : ''); }
+}
+async function post(body) {
+  const r = await fetch('/api/config', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  return [r.status, await r.json()];
+}
+async function save(body) {
+  $('#save').disabled = true;
+  const [code, res] = await post(body);
+  if (code !== 200) {
+    document.querySelectorAll('.row.bad .err').forEach(e => e.textContent = ''); document.querySelectorAll('.row.bad').forEach(e => e.classList.remove('bad'));
+    for (const [k, m] of Object.entries(res.fields || {})) { const row = document.querySelector('.row[data-key="' + k + '"]'); if (row) { row.classList.add('bad'); row.querySelector('.err').textContent = m; } }
+    status({cls: 'bad', text: res.error || 'Not saved'}); $('#save').disabled = false; return;
+  }
+  view = res.view; items = view.items; render();
+  status({cls: 'ok', text: 'Saved. ' + (res.applied.length ? 'Applied now: ' + res.applied.length + ' setting' + (res.applied.length > 1 ? 's' : '') + '.' : '')});
+}
+$('#save').onclick = () => { const mount = $('#f-recordings_mount'); if (mount && !mount.reportValidity()) return; const b = {}; for (const it of changed()) b[it.key] = current(it); save(b); };
+function resetOne(it) {
+  if (storageKeys.includes(it.key)) {
+    const input = $('#f-' + it.key); if (it.type === 'bool') input.checked = it.default; else input.value = it.default;
+    verifiedFolder = ''; touch();
+  } else save({[it.key]: null});
+}
+$('#restart').onclick = async () => {
+  if (!confirm('Restart Rooftop TV? Wait for active recordings and exports to finish. Viewers attempt to reconnect automatically, but live rewind is lost. Active recordings may be incomplete and may not resume.')) return;
+  $('#restart').disabled = true; status({cls: '', text: 'Restarting…'});
+  try {
+    const beforeResponse = await fetch('/api/info', {cache:'no-store', signal:AbortSignal.timeout(5000)});
+    const before = await beforeResponse.json();
+    if (!beforeResponse.ok || !before.boot_id) throw new Error('Cannot verify the current server instance. Reload Settings before restarting.');
+    let response;
+    try { response = await fetch('/api/restart', {method:'POST', signal:AbortSignal.timeout(5000)}); }
+    catch (error) { /* The connection can close after the restart was accepted. */ }
+    if (response) {
+      const result = await response.json();
+      if (!response.ok || result.error || !result.ok) throw new Error(result.error || 'Restart request was rejected.');
+      if (result.boot_id && result.boot_id !== before.boot_id) throw new Error('The server changed during the request. Reload Settings to check its state.');
+    }
+    const deadline = Date.now() + 60000;
+    while (Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      if (Date.now() >= deadline) break;
+      let current;
+      try {
+        const check = await fetch('/api/info', {cache:'no-store', signal:AbortSignal.timeout(Math.max(1, Math.min(4000, deadline - Date.now())))});
+        if (check.ok) current = await check.json();
+      } catch (error) { continue; }
+      if (current && current.boot_id && current.boot_id !== before.boot_id) {
+        await load(); status({cls:'ok', text:'Restarted. A new server instance is responding.'}); return;
+      }
+    }
+    throw new Error('Restart could not be confirmed. Check server status before trying again.');
+  } catch (error) { status({cls:'bad', text:error.message}); }
+  finally { $('#restart').disabled = !view.can_restart; }
+};
+$('#password-form').onsubmit = async event => {
+  event.preventDefault();
+  const password = $('#new-password'), confirm = $('#confirm-password'), button = $('#password-save'), message = $('#password-message');
+  if (!password.value || password.value !== confirm.value) { message.textContent = 'Enter matching new passwords.'; return; }
+  if (changed().length && !window.confirm('Changing the password reloads this page. Discard unsaved settings?')) return;
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/admin/password', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({password: password.value, confirm: confirm.value})});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Password not saved.');
+    password.value = ''; confirm.value = '';
+    message.textContent = 'Password saved. Sign in as admin with the new password.';
+    setTimeout(() => location.reload(), 750);
+  } catch (error) { message.textContent = error.message; }
+  finally { button.disabled = false; }
+};
+function commercialLogStatus(job) {
+  const percent = Math.max(0, Math.min(100, Math.round(job.progress || 0)));
+  switch (job.state) {
+    case 'ready': return 'Complete - ' + (job.marker_count || 0) + ' markers';
+    case 'queued': return 'Queued' + (job.note && job.note !== 'Waiting for analysis' ? ' - ' + job.note : '');
+    case 'running': return 'Processing ' + percent + '% complete';
+    case 'paused': return 'Processing ' + percent + '% complete - Paused while streaming or recording';
+    case 'skipped': return 'Skipped - Service not enabled';
+    case 'failed': return 'Failed' + (job.note ? ' - ' + job.note : '');
+    case 'cancelled': return 'Canceled' + (job.note ? ' - ' + job.note : '');
+    default: return job.note || 'No analysis recorded';
+  }
+}
+let commercialLogLoading = false;
+async function commercialStatus() {
+  if (commercialLogLoading || !$('#commercial-log').open) return;
+  commercialLogLoading = true;
+  try {
+    const response = await fetch('/api/commercials');
+    const state = await response.json();
+    if (!response.ok) throw new Error(state.error || 'Could not load commercial analysis log');
+    $('#commercial-status').textContent = state.problem || (!state.enabled ? 'Analysis is off. Enabling applies only to newly completed recordings.' : !state.available ? 'Analysis unavailable: check Comskip, FFmpeg and Linux process-accounting access.' : 'Analysis enabled.');
+    const entries = $('#commercial-log-entries'); entries.replaceChildren();
+    for (const job of (state.log || []).slice(0, 50)) {
+      const row = el('li');
+      row.appendChild(el('strong', null, job.title || job.id));
+      const stamp = new Date(job.timestamp * 1000);
+      const date = el('time', null, stamp.toLocaleString(undefined, {year:'numeric', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}));
+      date.dateTime = stamp.toISOString(); date.title = stamp.toLocaleString(); row.appendChild(date);
+      row.appendChild(el('div', 'commercial-log-result', commercialLogStatus(job))); entries.appendChild(row);
+    }
+    if (!entries.children.length) entries.appendChild(el('li', 'commercial-log-empty', 'No completed recordings to report.'));
+  } catch (error) { $('#commercial-status').textContent = error.message; }
+  finally { commercialLogLoading = false; }
+}
+function openCommercialLog() {
+  $('#commercial-log').showModal();
+  $('#commercial-status').textContent = 'Loading analysis log...';
+  $('#commercial-log-entries').replaceChildren();
+  commercialStatus();
+}
+$('#commercial-log-close').onclick = () => $('#commercial-log').close();
+load().catch(e => { $('#msg').textContent = 'Could not load settings: ' + e; });
+setInterval(() => { if (!document.hidden) commercialStatus(); }, 5000);
+</script>
+<p style="text-align:center"><a href="/rooftoptv-source-0.2.1-beta.tar.gz" target="_blank" rel="noopener">Rooftop TV source code (AGPLv3)</a></p>
+</body>
+</html>

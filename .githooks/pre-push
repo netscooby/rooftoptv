@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+python_bin=$(git config --get privacy.python || command -v python3 || command -v python)
+private_denylist=$(git config --get privacy.denylist || true)
+if [ -n "$private_denylist" ]; then export ROOFTOPTV_PRIVACY_DENYLIST="$private_denylist"; fi
+pending_objects=''
+while read -r local_ref local_oid remote_ref remote_oid; do
+  case "$remote_ref" in
+    refs/heads/*|refs/tags/*) ;;
+    *) echo 'Privacy gate: only branch/tag distribution refs may be pushed.' >&2; exit 1 ;;
+  esac
+  case "$local_oid" in *[!0-9a-f]*|'') exit 1 ;; esac
+  case "$local_oid" in 0000000000000000000000000000000000000000) ;; *) pending_objects="$pending_objects $local_oid" ;; esac
+done
+"$python_bin" tools/privacy_check.py --history
+if [ -n "$pending_objects" ]; then
+  # OIDs are validated hex, so this intentional word splitting cannot introduce
+  # options or shell syntax. Inspect raw-object pushes as well as named refs.
+  exec "$python_bin" tools/privacy_check.py --history $pending_objects
+fi

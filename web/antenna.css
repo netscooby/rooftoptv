@@ -1,0 +1,25 @@
+body {padding:18px 24px}
+header {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+header h1 {margin:0} header nav {font-size:14px}
+body > p {font-size:14px;line-height:1.4;margin:12px 0 0}
+.alignment-layout {display:grid;grid-template-columns:minmax(280px,1fr) minmax(0,2fr);gap:24px;margin-top:16px}
+.station-panel,.preview-panel {min-width:0} h2 {font-size:18px;margin-top:0}
+.station-panel .controls {gap:8px;margin-bottom:14px}
+.station-panel h2 {margin-bottom:10px}
+#stations {max-height:calc(100dvh - 260px);overflow:auto;border:1px solid #46505f;border-radius:10px;padding:6px;background:#181b22}
+.station {display:flex;align-items:center;gap:12px;padding:13px;border:1px solid transparent;border-radius:7px;cursor:pointer;overflow-wrap:anywhere}
+.station:has(input:checked) {border-color:var(--accent);background:#203b35}
+.station input {flex-shrink:0}.station:has(input:disabled) {opacity:.65}
+video {display:block;width:min(100%,460px);max-height:260px;aspect-ratio:16/9;object-fit:contain;background:#000;border-radius:10px;margin-inline:auto}
+.levels {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.level strong {display:block;font-size:28px;margin:4px 0}.level span {color:#adb5c4;font-size:14px}
+meter {width:100%;height:18px;accent-color:var(--accent)}
+.stale {opacity:.5}.hint,#preview-state,#readings-state {color:#adb5c4}
+#selected {flex:1 1 140px;overflow-wrap:anywhere;font-size:14px}
+#message {margin:0 0 8px;line-height:1.4;font-size:14px}
+#preview-state,#readings-state {margin:8px 0 0;font-size:13px;line-height:1.4}
+.preview-panel article {margin-top:12px;padding:14px}
+#details {margin-top:10px;gap:4px;font-size:14px}
+.hint {font-size:13px;line-height:1.4;margin:10px 0 0}
+@media(max-height:760px) and (min-width:701px) {video {width:min(100%,390px)}.preview-panel article {padding:12px}.levels {gap:12px}}
+@media(max-width:700px) {body {padding:16px}.alignment-layout {grid-template-columns:1fr;gap:18px}#stations {max-height:240px}.levels {gap:10px}.level strong {font-size:26px}}

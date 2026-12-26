@@ -1,0 +1,48 @@
+name: rooftoptv-docker-dev
+services:
+  rooftoptv:
+    image: ${ROOFTOPTV_IMAGE:-rooftoptv:docker-dev}
+    build: .
+    init: true
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    cpus: ${ROOFTOPTV_CPUS:-4}
+    mem_limit: ${ROOFTOPTV_MEMORY:-4g}
+    environment:
+      ROOFTOPTV_RUNTIME: docker
+      ROOFTOPTV_CONFIG: /etc/rooftoptv/settings/config.json
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+    ports:
+      - target: 8108
+        published: "${WEB_PORT:-8118}"
+        host_ip: "${BIND_ADDRESS:-0.0.0.0}"
+    volumes:
+      - config:/etc/rooftoptv/settings
+      - data:/var/lib/rooftoptv
+      - type: bind
+        source: ./secrets/bootstrap.json
+        target: /run/rooftoptv/settings.local.json
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=268435456,noexec,nosuid,nodev
+    healthcheck:
+      test: [CMD, python3, /opt/rooftoptv/docker-runtime.py, health]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+volumes:
+  config:
+  data:

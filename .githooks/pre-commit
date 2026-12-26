@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+python_bin=$(git config --get privacy.python || command -v python3 || command -v python)
+private_denylist=$(git config --get privacy.denylist || true)
+if [ -n "$private_denylist" ]; then export ROOFTOPTV_PRIVACY_DENYLIST="$private_denylist"; fi
+exec "$python_bin" tools/privacy_check.py --staged

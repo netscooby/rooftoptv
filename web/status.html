@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rooftop TV status</title>
+<link rel="icon" href="/brand-mark.svg" type="image/svg+xml">
+<style>
+  :root { color-scheme: dark; --bg:#0f1115; --panel:#181b22; --line:#262a33; --fg:#e8eaed; --dim:#8b92a0; --accent:#59e2b7; --red:#ff4d4f; --green:#4cd964; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px system-ui,sans-serif; padding:20px 24px; }
+  h1 { margin:0 0 4px; font-size:22px; }
+  .sub { color:var(--dim); margin-bottom:18px; }
+  .cards { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:20px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 18px; min-width:160px; }
+  .card b { display:block; font-size:26px; font-variant-numeric:tabular-nums; }
+  .card span { color:var(--dim); font-size:13px; }
+  h2 { font-size:15px; margin:22px 0 8px; color:var(--dim); font-weight:600; text-transform:uppercase; letter-spacing:.06em; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th, td { text-align:left; padding:9px 14px; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; }
+  th { color:var(--dim); font-weight:500; font-size:13px; }
+  tr:last-child td { border-bottom:0; }
+  td.none { color:var(--dim); }
+  .rd { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--red); margin-right:8px; }
+  .tag { font-size:12px; padding:1px 8px; border-radius:10px; border:1px solid var(--line); color:var(--dim); }
+  .warn { background:#3a2a10; border:1px solid #7a5320; color:#ffcf8b; padding:10px 14px; border-radius:8px; margin-bottom:16px; }
+  .err { color:var(--red); }
+  button.release { color:var(--fg); background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:5px 9px; cursor:pointer; }
+  button.release:disabled { opacity:.55; cursor:default; }
+</style>
+</head>
+<body>
+<h1>Rooftop TV status</h1>
+<div class="sub"><span id="upd">Loading…</span> · <a href="/config.html" style="color:var(--accent)">Settings</a></div>
+<div id="warn"></div>
+<div class="cards">
+  <div class="card"><b id="c-tuners">–</b><span>tuners in use</span></div>
+  <div class="card"><b id="c-view">–</b><span>viewing streams</span></div>
+  <div class="card"><b id="c-rec">–</b><span>recordings in progress</span></div>
+  <div class="card"><b id="c-disk">–</b><span>free on recordings drive</span></div>
+</div>
+
+<h2>Viewing sessions</h2>
+<div id="release-note" class="sub"></div>
+<div id="release-result" class="sub" role="status"></div>
+<table><thead><tr><th>Channel</th><th>Type</th><th>Device (IP)</th><th>Running</th><th>Last seen</th><th>Action</th><th>Message</th></tr></thead><tbody id="t-sess"></tbody></table>
+
+<h2>Recording playback</h2>
+<table><thead><tr><th>Recording</th><th>Channel</th><th>Device (IP)</th><th>Position</th><th>Watching for</th></tr></thead><tbody id="t-play"></tbody></table>
+
+<h2>Recording now</h2>
+<table><thead><tr><th>Channel</th><th>Program</th><th>Ends</th><th>Remaining</th><th>Size</th></tr></thead><tbody id="t-rec"></tbody></table>
+
+<h2>Scheduled</h2>
+<table><thead><tr><th>Channel</th><th>Program</th><th>Starts</th><th>In</th></tr></thead><tbody id="t-up"></tbody></table>
+
+<script>
+const $ = s => document.querySelector(s);
+const t = s => new Date(s * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit', second: '2-digit'});
+const dt = s => new Date(s * 1000).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'});
+function dur(s) { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? h + 'h ' + String(m).padStart(2, '0') + 'm' : m ? m + 'm ' + String(s % 60).padStart(2, '0') + 's' : s + 's'; }
+function size(b) { return b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : Math.round(b / 1e6) + ' MB'; }
+function fill(id, rows, cols) {
+  const tb = $(id); tb.innerHTML = '';
+  if (!rows.length) { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = cols; td.className = 'none'; td.textContent = 'none'; tr.appendChild(td); tb.appendChild(tr); return; }
+  for (const r of rows) {
+    const tr = document.createElement('tr');
+    for (const c of r) { const td = document.createElement('td'); if (c instanceof Node) td.appendChild(c); else td.textContent = c; tr.appendChild(td); }
+    tb.appendChild(tr);
+  }
+}
+const tag = x => { const s = document.createElement('span'); s.className = 'tag'; s.textContent = x; return s; };
+const dot = x => { const s = document.createElement('span'); const d = document.createElement('i'); d.className = 'rd'; s.append(d, x); return s; };
+
+const localAdmin = ['127.0.0.1', 'localhost'].includes(location.hostname);
+const releasing = new Set();
+function releaseButton(stream) {
+  if (!stream.alive || stream.starting || !stream.generation) return '';
+  const button = document.createElement('button');
+  button.className = 'release';
+  const pending = releasing.has(stream.generation);
+  button.disabled = pending || !!stream.recording_active;
+  button.textContent = pending ? 'Releasing…' : 'Release Tuner';
+  button.onclick = async () => {
+    const {guide, name, generation, multiview, viewers} = stream;
+    if (stream.recording_active || releasing.has(generation) ||
+        !confirm(`Release ${guide} ${name} (${multiview ? 'multiview' : 'live'})? ${viewers.length} viewer(s) will be interrupted.`)) return;
+    releasing.add(generation);
+    button.disabled = true; button.textContent = 'Releasing…';
+    const result = $('#release-result');
+    result.classList.remove('err');
+    result.textContent = 'Releasing ' + guide + '…';
+    const query = new URLSearchParams({guide, generation, mv: multiview ? '1' : '0'});
+    try {
+      const response = await fetch('/api/release-tuner?' + query, {
+        method: 'POST', headers: {'X-RooftopTV-Action': 'release'}
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || 'Request failed (HTTP ' + response.status + ')');
+      result.textContent = `Released ${guide}. ${data.viewers} viewer(s) were affected and may reconnect automatically.`;
+    } catch (e) {
+      result.classList.add('err');
+      result.textContent = 'Could not release ' + guide + ': ' + e.message;
+    } finally {
+      releasing.delete(generation);
+      await refresh();
+    }
+  };
+  return button;
+}
+
+let refreshSequence = 0, appliedSequence = 0;
+async function refresh() {
+  const sequence = ++refreshSequence;
+  try {
+    const r = await fetch('/api/status', {cache: 'no-store'});
+    const s = await r.json();
+    if (sequence < appliedSequence) return;
+    appliedSequence = sequence;
+    $('#upd').textContent = 'Updated ' + t(s.now) + ' · refreshes every 3 seconds';
+    $('#upd').classList.remove('err');
+    $('#warn').innerHTML = '';
+    if (s.problem) { const d = document.createElement('div'); d.className = 'warn'; d.textContent = 'Recording problem: ' + s.problem; $('#warn').appendChild(d); }
+    $('#c-tuners').textContent = s.tuners.used + ' / ' + s.tuners.total;
+    $('#c-view').textContent = s.sessions.length;
+    $('#c-rec').textContent = s.recordings.length;
+    $('#c-disk').textContent = s.disk.total ? size(s.disk.free) : 'n/a';
+    const canRelease = s.admin_ssh_only === false || localAdmin;
+    $('#release-note').hidden = canRelease;
+    $('#release-note').textContent = canRelease ? '' : 'Release Tuner is available through local access or an SSH tunnel.';
+    const sess = [];
+    for (const x of s.sessions) {
+      const viewers = x.viewers.length ? x.viewers : [{ip: '(no one)', idle: 0}];
+      viewers.forEach((v, i) => sess.push([i ? '' : x.guide + ' ' + x.name, i ? '' : tag(x.multiview ? 'Multiview' : 'Live'), v.ip, i ? '' : dur(x.up_seconds), v.idle + 's ago', i || !canRelease ? '' : releaseButton(x),
+        !i && x.recording_active ? 'Recording active' : '']));
+    }
+    fill('#t-sess', sess, 7);
+    fill('#t-play', s.playbacks.map(p => [p.title, p.name, p.ip, p.pos == null ? '' : dur(p.pos), dur(p.since)]), 5);
+    fill('#t-rec', s.recordings.map(x => [dot(x.guide + ' ' + x.name), x.title, t(x.ends), dur(x.ends - s.now), size(x.bytes)]), 5);
+    fill('#t-up', s.upcoming.map(x => [x.guide + ' ' + x.name, x.title, dt(x.start), dur(x.start - s.now)]), 4);
+  } catch (e) {
+    if (sequence < appliedSequence) return;
+    appliedSequence = sequence;
+    $('#upd').textContent = 'Cannot reach the server: ' + e.message; $('#upd').classList.add('err');
+  }
+}
+refresh(); setInterval(refresh, 3000);
+</script>
+</body>
+</html>

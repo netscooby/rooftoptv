@@ -1,0 +1,12 @@
+{
+  "playwright": "1.58.2",
+  "suites": [
+    "settings_web_test.js",
+    "mount_settings_web_test.js",
+    "startup_settings_web_test.js",
+    "restart_web_test.js",
+    "scan_cancellation_web_test.js",
+    "recordings_keyboard_web_test.js",
+    "recovery_web_test.js"
+  ]
+}

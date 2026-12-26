@@ -1,0 +1,17 @@
+Rooftop TV
+Copyright (c) 2026 netscooby and Rooftop TV contributors
+SPDX-License-Identifier: AGPL-3.0-only
+
+Project code and documentation are licensed under the GNU Affero General Public
+License, version 3 only. See LICENSE for the complete terms, including the
+absence of warranty and the corresponding-source requirements.
+
+Repository: https://github.com/netscooby/rooftoptv
+Version: 0.2.1-beta
+Corresponding source: rooftoptv-source-0.2.1-beta.tar.gz,
+supplied with this build at https://github.com/netscooby/rooftoptv/releases.
+Installed Settings serves that archive from the local web root.
+
+Bundled third-party components retain their original licenses, copyrights and
+notices. See docs/ATTRIBUTION.md, web/hls.LICENSE.txt and the Android bundled
+third-party notices. Gradle wrapper files retain their upstream license headers.
