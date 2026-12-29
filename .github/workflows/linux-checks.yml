@@ -60,9 +60,9 @@ jobs:
           python3 tools/privacy_check.py --archive tools/test/.work/ci/rooftoptv-install.tar.gz
       - name: Verify separate Docker package
         run: |
-          python3 tools/build_source_package.py --output tools/test/.work/ci/rooftoptv-source-0.2.1-beta.tar.gz
-          python3 tools/build_docker_package.py --source tools/test/.work/ci/rooftoptv-source-0.2.1-beta.tar.gz --output tools/test/.work/ci/rooftoptv-docker-dev.tar.gz
-          python3 tools/build_docker_package.py --source tools/test/.work/ci/rooftoptv-source-0.2.1-beta.tar.gz --verify tools/test/.work/ci/rooftoptv-docker-dev.tar.gz
+          python3 tools/build_source_package.py --output tools/test/.work/ci/rooftoptv-source-0.2.2-beta.tar.gz
+          python3 tools/build_docker_package.py --source tools/test/.work/ci/rooftoptv-source-0.2.2-beta.tar.gz --output tools/test/.work/ci/rooftoptv-docker-dev.tar.gz
+          python3 tools/build_docker_package.py --source tools/test/.work/ci/rooftoptv-source-0.2.2-beta.tar.gz --verify tools/test/.work/ci/rooftoptv-docker-dev.tar.gz
       - name: Private denylist on trusted main runs
         if: github.repository == 'netscooby/rooftoptv' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:

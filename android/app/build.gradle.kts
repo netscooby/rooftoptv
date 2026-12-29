@@ -31,8 +31,8 @@ android {
         applicationId = "com.netscooby.rooftoptv"
         minSdk = 26            // Android TV 12 / Google TV 14 are far above this; phones/tablets later
         targetSdk = 34
-        versionCode = 11
-        versionName = "0.2.1-beta"
+        versionCode = 12
+        versionName = "0.2.2-beta"
     }
 
     signingConfigs {

@@ -1,5 +1,5 @@
-Rooftop TV 0.2.1-beta
-Android versionCode: 11
+Rooftop TV 0.2.2-beta
+Android versionCode: 12
 Distribution: manual package downloads.
 Project license: AGPL-3.0-only; third-party components retain their own licenses.
 Repository: https://github.com/netscooby/rooftoptv

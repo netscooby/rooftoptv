@@ -20,7 +20,7 @@ from release_metadata import version_from_tag
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = 'rooftoptv-docker-dev'
 DOCKER = ['Dockerfile', '.dockerignore', 'compose.yaml', 'runtime.py', 'setup.py', 'setup.sh', 'rootless_check.py', 'README.md', 'MAINTENANCE.md']
-SOURCE_NAME = 'rooftoptv-source-0.2.1-beta.tar.gz'
+SOURCE_NAME = 'rooftoptv-source-0.2.2-beta.tar.gz'
 RELEASE_NAME = SOURCE_NAME.replace('rooftoptv-source-', 'rooftoptv-docker-', 1)
 
 

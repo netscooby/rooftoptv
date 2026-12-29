@@ -22,7 +22,7 @@ From the source root, substitute the version and the independently verified
 signed APK path:
 
 ```sh
-version=0.2.1-beta
+version=0.2.2-beta
 workdir=tools/test/.work/packages
 mkdir -p "$workdir"
 python3 tools/build_source_package.py --output "$workdir/rooftoptv-source-$version.tar.gz"
@@ -63,12 +63,12 @@ Use a clean checkout with Git and Python 3.9+ available. Reuse the matching sour
 archive built above; if building only Docker, generate that archive once first:
 
 ```sh
-python3 tools/build_source_package.py --output tools/test/.work/packages/rooftoptv-source-0.2.1-beta.tar.gz
+python3 tools/build_source_package.py --output tools/test/.work/packages/rooftoptv-source-0.2.2-beta.tar.gz
 python3 tools/build_docker_package.py \
-  --source tools/test/.work/packages/rooftoptv-source-0.2.1-beta.tar.gz \
+  --source tools/test/.work/packages/rooftoptv-source-0.2.2-beta.tar.gz \
   --output tools/test/.work/packages/rooftoptv-docker-dev.tar.gz
 python3 tools/build_docker_package.py \
-  --source tools/test/.work/packages/rooftoptv-source-0.2.1-beta.tar.gz \
+  --source tools/test/.work/packages/rooftoptv-source-0.2.2-beta.tar.gz \
   --verify tools/test/.work/packages/rooftoptv-docker-dev.tar.gz
 ```
 
@@ -77,12 +77,12 @@ a clean checkout at the annotated tag matching the app version. Supply the
 tag explicitly and require release classification when checking the download:
 
 ```sh
-python3 tools/build_docker_package.py --release-tag v0.2.1-beta \
-  --source tools/test/.work/packages/rooftoptv-source-0.2.1-beta.tar.gz \
-  --output tools/test/.work/packages/rooftoptv-docker-0.2.1-beta.tar.gz
+python3 tools/build_docker_package.py --release-tag v0.2.2-beta \
+  --source tools/test/.work/packages/rooftoptv-source-0.2.2-beta.tar.gz \
+  --output tools/test/.work/packages/rooftoptv-docker-0.2.2-beta.tar.gz
 python3 tools/build_docker_package.py --require-release \
-  --source tools/test/.work/packages/rooftoptv-source-0.2.1-beta.tar.gz \
-  --verify tools/test/.work/packages/rooftoptv-docker-0.2.1-beta.tar.gz
+  --source tools/test/.work/packages/rooftoptv-source-0.2.2-beta.tar.gz \
+  --verify tools/test/.work/packages/rooftoptv-docker-0.2.2-beta.tar.gz
 ```
 
 Generate the canonical source archive once and supply that same file to the native

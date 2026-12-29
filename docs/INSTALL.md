@@ -6,7 +6,7 @@
 **Self-hosted live TV and DVR for HDHomeRun**
 
 This guide covers native Linux installation. The current version is
-`0.2.1-beta`. Download the matching
+`0.2.2-beta`. Download the matching
 installer, signed APK, source, checksums and build record from the
 [releases](https://github.com/netscooby/rooftoptv/releases).
 
@@ -33,7 +33,7 @@ Set `archive` below to the actual downloaded filename, as shown in the release a
 ```sh
 bash <<'SH'
 set -euo pipefail
-archive="rooftoptv-install-0.2.1-beta.tar.gz"
+archive="rooftoptv-install-0.2.2-beta.tar.gz"
 sha256sum -c "$archive.sha256"
 workdir=$(mktemp -d "$PWD/rooftoptv-unpack-XXXXXXXX")
 tar -xzf "$archive" -C "$workdir"

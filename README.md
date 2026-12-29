@@ -11,7 +11,7 @@ skip commercials manually using optional analysis markers.
 
 [Explore the features](docs/FEATURES.md) · [Download](https://github.com/netscooby/rooftoptv/releases) · [User guide](docs/USAGE.md)
 
-The current version is **0.2.1-beta**. See the [changelog](docs/CHANGELOG.md)
+The current version is **0.2.2-beta**. See the [changelog](docs/CHANGELOG.md)
 and release notes for changes.
 
 ## Requirements

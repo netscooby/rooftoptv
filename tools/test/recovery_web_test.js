@@ -252,7 +252,7 @@ function observeFullscreen() {
       assert.equal(await evalPage(() => $('#gbody').scrollLeft), 0);
       assert.equal(await evalPage(() => G.prog.t), 'Synthetic slot 10');
       await evalPage(() => clientSettings());
-      await page.getByText('Rooftop TV web 0.2.1-beta', {exact:true}).waitFor();
+      await page.getByText('Rooftop TV web 0.2.2-beta', {exact:true}).waitFor();
     }, {viewport:{width, height:900}});
     for (const width of [1440, 390]) await scenario('client settings and live diagnostics at ' + width, async ({page, evalPage, tuneLive, nav, advance}) => {
       await tuneLive();

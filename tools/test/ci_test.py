@@ -71,7 +71,7 @@ class CiTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes((ROOT/name).read_bytes())
             gradle = root/'android/app/build.gradle.kts'
-            gradle.write_text(gradle.read_text(encoding='utf-8').replace('versionName = "0.2.1-beta"','versionName = "9.8.7-fixture"'), encoding='utf-8')
+            gradle.write_text(gradle.read_text(encoding='utf-8').replace('versionName = "0.2.2-beta"','versionName = "9.8.7-fixture"'), encoding='utf-8')
             self.assertEqual(set(versions.synchronize(root)), {'server/server.py','web/index.html','web/config.html','NOTICE'})
             versions.synchronize(root, write=True)
             self.assertEqual(versions.synchronize(root), [])

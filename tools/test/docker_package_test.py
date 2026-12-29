@@ -34,7 +34,7 @@ class PackageTests(unittest.TestCase):
             p.write_text('Synthetic committed source\n')
         gradle = self.repo/'android/app/build.gradle.kts'
         gradle.parent.mkdir(parents=True)
-        gradle.write_text('versionName = "0.2.1-beta"\n')
+        gradle.write_text('versionName = "0.2.2-beta"\n')
         self.git('add', '.')
         self.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'Synthetic fixture')
         self.output = Path(self.tmp.name)/builder.RELEASE_NAME
@@ -68,7 +68,7 @@ class PackageTests(unittest.TestCase):
     def test_canonical_source_builder_hash_and_checksum_match_embedded_source(self):
         import build_source_package as canonical
         with patch.object(canonical, 'ROOT', self.repo), patch.object(canonical, 'validate_source_offer', return_value=builder.SOURCE_NAME), patch.object(canonical, 'privacy_check'):
-            (self.repo/'web/config.html').write_text('<a href="/rooftoptv-source-0.2.1-beta.tar.gz">Source</a>')
+            (self.repo/'web/config.html').write_text('<a href="/rooftoptv-source-0.2.2-beta.tar.gz">Source</a>')
             self.git('add', '.')
             self.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'Synthetic source offer')
             canonical.build(self.source_path)
@@ -151,7 +151,7 @@ class PackageTests(unittest.TestCase):
                 builder.build(self.output, source_path=self.source_path)
         self.assertEqual((self.output.read_bytes(), self.output.with_name(self.output.name+'.sha256').read_bytes()), before)
 
-    def tag_release(self, tag='v0.2.1-beta'):
+    def tag_release(self, tag='v0.2.2-beta'):
         self.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
                  'tag', '-a', tag, '-m', 'Synthetic release')
 
@@ -167,7 +167,7 @@ class PackageTests(unittest.TestCase):
             self.assertIs(manifest['release'], False)
 
     def test_release_requires_matching_annotated_tag_at_head(self):
-        tag = 'v0.2.1-beta'
+        tag = 'v0.2.2-beta'
         with self.assertRaisesRegex(ValueError, 'annotated'):
             self.build(tag)
         self.git('tag', tag)
@@ -188,12 +188,12 @@ class PackageTests(unittest.TestCase):
         self.tag_release()
         self.output=self.output.with_name('rooftoptv-docker-dev.tar.gz')
         with self.assertRaisesRegex(ValueError,'Docker release filename'):
-            self.build('v0.2.1-beta')
+            self.build('v0.2.2-beta')
         self.assertFalse(self.output.exists())
 
     def test_manifest_and_nested_source_identify_the_commit(self):
         self.tag_release()
-        self.build('v0.2.1-beta')
+        self.build('v0.2.2-beta')
         builder.verify(self.output, require_release=True)
         with tarfile.open(self.output) as t:
             manifest = json.load(t.extractfile(builder.PREFIX+'/MANIFEST.json'))
@@ -251,7 +251,7 @@ class PackageTests(unittest.TestCase):
                  'commit', '-m', 'Synthetic package inputs')
         self.tag_release()
         with patch.object(builder, 'DOCKER', ['Dockerfile', 'compose.yaml']):
-            self.build('v0.2.1-beta')
+            self.build('v0.2.2-beta')
         with tarfile.open(self.output) as archive:
             root = 'rooftoptv-docker-dev/'
             compose = archive.extractfile(root+'compose.yaml').read().decode()
@@ -261,7 +261,7 @@ class PackageTests(unittest.TestCase):
             self.assertIn('data:/var/lib/rooftoptv', compose)
             self.assertIn('volumes:\n  config:\n  data:', compose)
             self.assertNotIn(b'Development-only', archive.extractfile(root+'Dockerfile').read())
-            archive.getmember(root+'payload/web/rooftoptv-source-0.2.1-beta.tar.gz')
+            archive.getmember(root+'payload/web/rooftoptv-source-0.2.2-beta.tar.gz')
 
     def test_docker_verification_rejects_broken_documentation_targets(self):
         (self.repo/'README.md').write_text('[Missing guide](docs/missing.md)\n')
@@ -294,7 +294,7 @@ class PackageTests(unittest.TestCase):
             self.assertIn('[Docker](README.md#docker)', archive.extractfile(builder.PREFIX+'/MAINTENANCE.md').read().decode())
             nested = archive.extractfile(builder.PREFIX+'/payload/web/'+builder.SOURCE_NAME).read()
         with tarfile.open(fileobj=io.BytesIO(nested)) as archive:
-            self.assertEqual(archive.extractfile('rooftoptv-source-0.2.1-beta/docker/README.md').read().decode(), readme)
+            self.assertEqual(archive.extractfile('rooftoptv-source-0.2.2-beta/docker/README.md').read().decode(), readme)
 
 
 if __name__ == '__main__':

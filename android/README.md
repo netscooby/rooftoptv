@@ -1,6 +1,6 @@
 # Rooftop TV Android development
 
-The current version is `0.2.1-beta` / version code 11.
+The current version is `0.2.2-beta` / version code 12.
 Download the selected signed APK and matching source from
 [releases](https://github.com/netscooby/rooftoptv/releases).
 Distribution is manual sideloading; there is no store or automatic update channel.
@@ -30,8 +30,8 @@ require an uninstall, which removes local preferences. Keep the distribution key
 for app updates and store keystores and credentials outside source.
 
 License notices display `rooftoptv-source-<versionName>.tar.gz`, derived from
-the installed app version. For version 0.2.1-beta that is
-`rooftoptv-source-0.2.1-beta.tar.gz`; it accompanies the APK and is served
+the installed app version. For version 0.2.2-beta that is
+`rooftoptv-source-0.2.2-beta.tar.gz`; it accompanies the APK and is served
 from the installed web root.
 
 Android normally blocks in-place downgrades to a lower version code. A downgrade may require uninstalling and losing local Sources
